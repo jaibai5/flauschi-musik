@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#9bd43a">
+<title>Flauschi Musik</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<!-- Gebaut aus src/ mit: node tools/build.mjs · Nicht direkt bearbeiten, sondern die Dateien in src/ ändern. -->
+<style>/* Flauschi Musik · fast alles ist 3D (src/m3d.js). Hier nur Rahmen, Ladebild, Elternbereich und Notlösung ohne WebGL. */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #e4f7c8; font-family: system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; color: #4a3a5c;
+  user-select: none; -webkit-user-select: none; overscroll-behavior: none; touch-action: manipulation; }
+#app { position: fixed; inset: 0; }
+#stage { position: absolute; inset: 0; background: linear-gradient(#c3ec84, #f4fde6); }
+#stage canvas { display: block; }
+
+/* Ladebild */
+#boot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(#c3ec84, #f4fde6); transition: opacity .5s; z-index: 5; }
+#boot.off { opacity: 0; pointer-events: none; }
+.bootc { text-align: center; }
+.bootc h1 { margin: 6px 0; font-size: clamp(40px, 8vw, 80px); color: #fff; text-shadow: 0 4px 0 #4a3a5c, 0 0 18px #ffffffaa; letter-spacing: 1px; }
+.bootc p { font-size: 20px; font-weight: 700; }
+.nt { font-size: 54px; font-weight: 900; color: #4f8a12; animation: bob 1.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-8px) rotate(-4deg); } }
+
+/* Farbübergang zum Menü */
+#fade { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; z-index: 6; }
+#fade.on { opacity: 1; }
+
+/* Hinweis oben */
+#toast { position: absolute; left: 50%; top: 13%; background: #fff; border: 3px solid #4a3a5c; border-radius: 18px; padding: 10px 18px; font-weight: 800; font-size: 19px;
+  transition: transform .3s, opacity .3s; z-index: 8; max-width: 80vw; text-align: center; opacity: 0; transform: translate(-50%, -40px); pointer-events: none; }
+#toast.on { transform: translate(-50%, 0); opacity: 1; }
+
+/* Elternbereich (Fenster) */
+#modal { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #2d223899; z-index: 7; }
+#modal.on { display: flex; }
+#modal .card { background: #fff; border: 4px solid #4a3a5c; border-radius: 24px; padding: 18px 22px; width: min(720px, 94vw); max-height: 92vh; overflow: auto; box-shadow: 0 10px 0 #4a3a5c44; user-select: text; -webkit-user-select: text; }
+#modal h2 { margin: 0 0 8px; font-size: 26px; }
+#modal h3 { margin: 14px 0 6px; font-size: 19px; }
+#modal p, #modal td, #modal th { font-size: 16px; }
+#modal table { border-collapse: collapse; width: 100%; }
+#modal td, #modal th { padding: 5px 8px; border-bottom: 2px solid #eef7e0; text-align: left; }
+#modal .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; justify-content: flex-end; }
+#modal .muted { color: #7a6c8c; font-size: 14px; }
+#modal .btn { font-size: 16px; padding: 7px 14px; }
+.dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; margin-right: 6px; border: 2px solid #4a3a5c; }
+
+/* Tasten im Fenster: plastisch wie die 3D-Tasten */
+.btn { --c: #9bd43a; --s: #4f8a12; font: 800 18px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 0 #00000033; background: linear-gradient(#ffffff40, #ffffff00 55%), var(--c);
+  border: 3px solid #4a3a5c; border-radius: 16px; padding: 10px 18px; box-shadow: 0 6px 0 var(--s), 0 6px 0 3px #4a3a5c; cursor: pointer; transform: translateY(0); transition: transform .06s, box-shadow .06s; margin-bottom: 9px; }
+.btn:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--s), 0 1px 0 3px #4a3a5c; }
+.btn.alt { --c: #8e86b0; --s: #5f587f; }
+.btn.green { --c: #3ec46d; --s: #23874a; }
+
+/* Ohne 3D (sollte auf dem Tablet nicht vorkommen): Lieder als Knöpfe */
+#fallback { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(#c3ec84, #f4fde6); z-index: 4; padding: 20px; text-align: center; }
+#fallback.on { display: flex; }
+#fallback .list { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+#fallback .btn { font-size: 22px; text-decoration: none; --s: #4a3a5c88; }
+</style>
+<script>
+// Den Musik-Garten gibt es nur in 3D. „Grafik: einfach“ aus der Klarinetten-App (k3d.js liest sie) gilt hier nicht: ?g=3d setzen, bevor k3d.js startet.
+(function () { try { var s = JSON.parse(localStorage.getItem('flauschi_klarinette_v1') || '{}'); if (s.set && s.set.gfx === '2d' && !/[?&]g=/.test(location.search)) history.replaceState(null, '', location.pathname + (location.search ? location.search + '&' : '?') + 'g=3d' + location.hash); } catch (e) {} })();
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="stage"></div>
+  <div id="boot"><div class="bootc"><div class="nt">♪ ♫ ♪</div><h1>Flauschi Musik</h1><p>Lädt …</p></div></div>
+  <div id="fallback"></div>
+  <div id="fade"></div>
+  <div id="modal"><div class="card" id="mCard"></div></div>
+  <div id="toast"></div>
+</div>
+<script>window.MMETA = {"version":"0.1.0","built":"03.12.2026 20:31","tracks":[{"id":"doni-doni","title":"Doni Doni","color":"#ff6b8a","deco":"stern","sec":182.2,"gain":0.827,"url":"doni-doni-275d1752.mp3"},{"id":"flauschi","title":"Flauschi","color":"#ffb02e","deco":"regenbogen","sec":212.4,"gain":0.876,"url":"flauschi-4a5b42f7.mp3"},{"id":"livas-fluffi","title":"Livas Fluffi","color":"#4fc3f7","deco":"wolle","sec":200.8,"gain":0.836,"url":"livas-fluffi-5521d2e6.mp3"},{"id":"pingi-planschi-pinguin","title":"Pingi, Planschi Pinguin","color":"#b07cff","deco":"pinguin","sec":103.6,"gain":1,"url":"pingi-planschi-pinguin-06cc83b1.mp3"},{"id":"wassalpaki","title":"Wassalpaki","color":"#3a7bff","deco":"tropfen","sec":167.4,"gain":0.919,"url":"wassalpaki-b2f4e587.mp3"}],"credits":[["Idee, Konzept, Architektur, Projektleitung und Tests","M.G."],["Lieder","M.G."],["Programmiert von","KI Claude Opus 5.5 (Anthropic)"]],"note":"Musik-Garten der Flauschi-Apps: Lieder hören, tanzen und mitspielen. Lieder vom Projektleiter. Figuren selbst gestaltet; Bäume, Blumen und Steine in 3D aus den freien Kenney-Paketen (CC0, kenney.nl), 3D mit three.js (MIT). Keine Daten nach außen, keine Werbung, keine Käufe, hier wird nichts verdient."};</script>
+<script>/* Flauschi-Konto v1 – gemeinsames Punktekonto aller Flauschi-Lernapps (Klarinette, Englisch, Mathe, …).
+   Vertrag: docs/FLAUSCHI_KONTO.md. Diese Datei wird in jede Lern-App unverändert kopiert (Prüfsumme vergleichen).
+   Funktioniert nur, wenn alle Apps unter derselben Herkunft laufen: https://jaibai5.github.io/<app>/
+   Lern-Apps rufen nur earn() und setProfile() auf. Ausgeben (spend) darf nur die App mit Laden und Spiel. */
+(function (root) {
+  'use strict';
+  var KEY = 'flauschi_konto_v1', V = 1, LOG_MAX = 300, APP_RE = /^[a-z][a-z0-9-]{1,23}$/;
+
+  function today(d) { d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function int(x) { return Math.max(0, Math.floor(+x || 0)); }
+  function fresh() { return { v: V, stars: 0, tix: 0, name: '', char: '', own: [], wear: {}, set: { gameLimit: 5 }, apps: {}, log: [] }; }
+  function fill(o) {
+    var f = fresh(), k;
+    o.stars = int(o.stars); o.tix = int(o.tix);
+    for (k in f) if (o[k] === undefined || o[k] === null || typeof o[k] !== typeof f[k] || Array.isArray(o[k]) !== Array.isArray(f[k])) o[k] = f[k];
+    o.stars = int(o.stars); o.tix = int(o.tix); o.name = String(o.name).slice(0, 20);
+    return o;
+  }
+  function store() { try { return root.localStorage; } catch (e) { return null; } }
+  function read() {
+    var ls = store();
+    try { var o = JSON.parse((ls && ls.getItem(KEY)) || 'null'); if (o && typeof o === 'object' && !Array.isArray(o) && typeof o.v === 'number') return fill(o); } catch (e) {}
+    return fresh();
+  }
+  function write(o) { var ls = store(); try { if (!ls) return false; ls.setItem(KEY, JSON.stringify(o)); return true; } catch (e) { return false; } }
+  function checkApp(app) { if (!APP_RE.test(String(app))) throw new Error('FlauschiKonto: ungültiger App-Name "' + app + '" (klein, z. B. "englisch")'); }
+  function book(o, app, stars, tix, why) {
+    var a = o.apps[app] || (o.apps[app] = { stars: 0, tix: 0, last: '' });
+    if (stars > 0) a.stars += stars; if (tix > 0) a.tix += tix; a.last = today();
+    o.log.push({ t: Date.now(), app: app, stars: stars, tix: tix, why: String(why || '').slice(0, 60) });
+    if (o.log.length > LOG_MAX) o.log = o.log.slice(-LOG_MAX);
+  }
+
+  // Gutschrift für echte Lernleistung. Gibt den neuen Stand zurück.
+  function earn(app, stars, tix, why) {
+    checkApp(app); stars = int(stars); tix = int(tix);
+    var o = read(); if (!stars && !tix) return o;
+    o.stars += stars; o.tix += tix; book(o, app, stars, tix, why); write(o); return o;
+  }
+  // Ausgabe (Laden, Spielrunde). false, wenn nicht genug da ist; dann ändert sich nichts.
+  function spend(app, stars, tix, why) {
+    checkApp(app); stars = int(stars); tix = int(tix);
+    var o = read(); if (o.stars < stars || o.tix < tix) return false;
+    o.stars -= stars; o.tix -= tix; book(o, app, -stars, -tix, why); write(o); return o;
+  }
+  // Name und Figur: leere Werte überschreiben nie vorhandene.
+  function setProfile(p) {
+    p = p || {}; var o = read();
+    if (p.name && String(p.name).trim()) o.name = String(p.name).trim().slice(0, 20);
+    if (p.char && String(p.char).trim()) o.char = String(p.char).trim().slice(0, 12);
+    write(o); return o;
+  }
+  // Summe je App in den letzten n Tagen (für Elternbereiche): { klarinette: { stars, tix }, … }
+  function week(n) {
+    var from = Date.now() - (n || 7) * 864e5, out = {};
+    read().log.forEach(function (e) { if (e.t >= from && (e.stars > 0 || e.tix > 0)) { var s = out[e.app] || (out[e.app] = { stars: 0, tix: 0 }); s.stars += Math.max(0, e.stars); s.tix += Math.max(0, e.tix); } });
+    return out;
+  }
+  // Andere Tabs/Apps haben das Konto geändert.
+  function onChange(fn) { if (root.addEventListener) root.addEventListener('storage', function (e) { if (e.key === KEY) fn(read()); }); }
+  // Browser bitten, den Speicher nicht automatisch zu löschen (einmal beim Start aufrufen).
+  function persist() { try { if (root.navigator && navigator.storage && navigator.storage.persist) return navigator.storage.persist(); } catch (e) {} return Promise.resolve(false); }
+
+  root.FlauschiKonto = { KEY: KEY, V: V, read: read, earn: earn, spend: spend, setProfile: setProfile, week: week, onChange: onChange, persist: persist, today: today };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>/* Flauschi-Menü v2 – Verbindung zwischen dem Gesamtmenü (Start, jaibai5.github.io/flauschi/) und allen Flauschi-Apps.
+   Vertrag: docs/FLAUSCHI_MENUE.md. Quelle: Start/shared/menue.js. Jede App kopiert die Datei unverändert (Prüfsumme vergleichen).
+   Keine Daten, kein Netz: nur Adressen, Fachfarben und kleine Helfer. Figur und Name liegen im Flauschi-Konto (konto.js).
+   - FlauschiMenue.APPS        Fächer und Spiele mit Adresse, Fachfarbe und Himmel (Reihenfolge = Reihenfolge im Menü)
+   - FlauschiMenue.guard(id)   beim Start einer App aufrufen: fehlt Figur oder Name, geht es ins Menü zur Figurenwahl (true = Weiterleitung läuft)
+   - FlauschiMenue.home(id)    zurück ins Menü (z. B. Knopf „Menü“), id = eigener App-Name
+   - FlauschiMenue.pickURL(id) Adresse „Figur und Name ändern“ im Menü, danach zurück in die App */
+(function (root) {
+  'use strict';
+  var V = 2, MENU = '../flauschi/';
+  // id = App-Name im Konto (earn), url relativ (alle Seiten liegen unter jaibai5.github.io/)
+  // color = Fachfarbe (Knöpfe, Kopfzeile), dark = Schrift auf hellem Grund, sky = Himmel oben/unten in dieser Farbe
+  var APPS = [
+    { id: 'klarinette', name: 'Klarinette', url: '../flauschi-klarinette/', kind: 'lernen', color: '#ff4f8b', dark: '#b8195a', sky: ['#ff9cc2', '#ffe6f0'] },
+    { id: 'englisch', name: 'Englisch', url: '../flauschi-englisch/', kind: 'lernen', color: '#7b5cff', dark: '#4b2fc4', sky: ['#a996ff', '#ece7ff'] },
+    { id: 'mathe', name: 'Mathe', url: '../flauschi-mathe/', kind: 'lernen', color: '#12b3a3', dark: '#0a7a6f', sky: ['#62d9cb', '#dcf8f3'] },
+    { id: 'flauschi-land', name: 'Flauschi Land', url: '../flauschi-land/', kind: 'spielen', color: '#ffa424', dark: '#b8650a', sky: ['#ffcd6a', '#fff4d9'] },
+    // v2: Musik-Garten (Lieder hören, tanzen; verdient nichts)
+    { id: 'musik', name: 'Musik', url: '../flauschi-musik/', kind: 'musik', color: '#9bd43a', dark: '#4f8a12', sky: ['#c3ec84', '#f4fde6'] }
+  ];
+  var HOME = { id: 'menue', name: 'Menü', color: '#3fa9f5', dark: '#1d6fae', sky: ['#7fd0ff', '#e3f6ff'] };
+
+  function loc() { return root.location || { protocol: 'file:', search: '', href: '' }; }
+  function web() { return /^https?:$/.test(loc().protocol); }
+  function app(id) { for (var i = 0; i < APPS.length; i++) if (APPS[i].id === id) return APPS[i]; return id === HOME.id ? HOME : null; }
+  function q(id) { return app(id) ? '?from=' + encodeURIComponent(id) : ''; }
+  function homeURL(from) { return MENU + q(from); }
+  function pickURL(from) { return MENU + '?wer=1' + (app(from) ? '&from=' + encodeURIComponent(from) : ''); }
+  function appURL(id) { var a = app(id); return a && a.url ? a.url + '?from=menue' : MENU; }
+  // Herkunft aus der Adresse (?from=mathe), sonst null
+  function from() { var m = /[?&]from=([a-z0-9-]+)/.exec(loc().search || ''); return m && app(m[1]) ? m[1] : null; }
+  function konto() { try { return root.FlauschiKonto ? root.FlauschiKonto.read() : null; } catch (e) { return null; } }
+  // Figur und Name fehlen? (ohne Konto: nein, dann läuft die App wie bisher)
+  function needsProfile(k) { k = k || konto(); return !!(k && (!k.char || !String(k.name || '').trim())); }
+  function go(url, replace) { var l = loc(); if (replace && l.replace) l.replace(url); else l.href = url; }
+  function home(fromId) { go(homeURL(fromId)); }
+  function guard(id) { if (!web() || !needsProfile()) return false; go(pickURL(id), true); return true; }
+
+  root.FlauschiMenue = { V: V, MENU: MENU, APPS: APPS, HOME: HOME, app: app, web: web, from: from, homeURL: homeURL, pickURL: pickURL, appURL: appURL, needsProfile: needsProfile, home: home, guard: guard };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>/* Flauschi Musik · Logik ohne Bildschirm (testbar mit Node: tests/test_logic.mjs).
+   - Einstellungen der Eltern im eigenen Speicher flauschi_musik_v1: Lautstärke, Schlaflied-Modus (nach N Liedern Schluss), Sperre bis.
+   - Warteschlange: ein Lied oder „Alle Lieder“ nacheinander.
+   - Takterkennung aus der Lautstärke der tiefen Töne (Analyser), damit Tanzfläche und Figur im Takt hüpfen.
+   Die Musik-App verdient nie Sterne oder Tickets. */
+(function (root) {
+'use strict';
+
+const KEY = 'flauschi_musik_v1';
+const VOL = { leise: 0.45, mittel: 0.7, laut: 1.0 };
+const SLEEP = [0, 1, 2, 3, 5]; // 0 = aus
+const LOCK_MIN = 30;          // so lange schläft Flauschi nach dem letzten Schlaflied (Eltern können aufwecken)
+const DEF = () => ({ v: 1, vol: 'mittel', sleep: 0, played: 0, lock: 0 });
+
+function clean(s) {
+  const d = DEF(); if (!s || typeof s !== 'object') return d;
+  return {
+    v: 1,
+    vol: VOL[s.vol] ? s.vol : d.vol,
+    sleep: SLEEP.includes(s.sleep) ? s.sleep : 0,
+    played: Math.max(0, Math.floor(+s.played || 0)),
+    lock: Math.max(0, +s.lock || 0)
+  };
+}
+function read(store) { try { return clean(JSON.parse((store && store.getItem(KEY)) || 'null')); } catch (e) { return DEF(); } }
+function write(store, s) { try { store.setItem(KEY, JSON.stringify(clean(s))); return true; } catch (e) { return false; } }
+
+/* ---------- Schlaflied-Modus ---------- */
+const locked = (s, now) => s.lock > (now || Date.now());
+// ein Lied ist zu Ende gespielt: zählen; ist das Ziel erreicht, schläft Flauschi (Rückgabe true)
+function songDone(s, now) {
+  if (!s.sleep) return false;
+  s.played++;
+  if (s.played >= s.sleep) { s.lock = (now || Date.now()) + LOCK_MIN * 60000; s.played = 0; return true; }
+  return false;
+}
+// wie dunkel der Himmel im Schlaflied-Modus schon ist (0 = Tag, 1 = Nacht)
+const dusk = s => (s.sleep ? Math.min(1, s.played / s.sleep) : 0);
+function wake(s) { s.lock = 0; s.played = 0; return s; }
+// Ausblenden am Ende des letzten Schlaflieds: Faktor 1 … 0 in den letzten fadeSec Sekunden
+function sleepFade(s, left, fadeSec) { if (!s.sleep || s.played + 1 < s.sleep) return 1; const f = fadeSec || 12; return Math.max(0, Math.min(1, left / f)); }
+
+/* ---------- Warteschlange ---------- */
+// mode 'one': nur id; mode 'all': alle Lieder ab dem ersten
+function queue(tracks, mode, id) {
+  const ids = tracks.map(t => t.id);
+  if (mode === 'all') return { mode, list: ids.slice(), i: 0 };
+  return { mode: 'one', list: ids.includes(id) ? [id] : [], i: 0 };
+}
+const current = q => (q && q.list[q.i]) || null;
+function next(q) { if (!q) return null; q.i++; return current(q); }
+const hasNext = q => !!(q && q.i + 1 < q.list.length);
+
+/* ---------- Takt ----------
+   push(e, t): e = Energie der tiefen Töne (0 … 1), t = Zeit in Sekunden. Rückgabe true bei einem Schlag.
+   Schlag = deutlich über dem gleitenden Mittel der letzten ~1,2 s, mindestens 0,28 s nach dem letzten. */
+function beat(o) {
+  o = o || {};
+  const win = o.win || 1.2, k = o.k || 1.35, gap = o.gap || 0.28, floor = o.floor || 0.08;
+  const hist = []; let last = -9, level = 0;
+  return {
+    push(e, t) {
+      hist.push([t, e]); while (hist.length && hist[0][0] < t - win) hist.shift();
+      const avg = hist.reduce((a, h) => a + h[1], 0) / hist.length;
+      level = level * 0.8 + e * 0.2;
+      if (e > floor && e > avg * k && t - last >= gap) { last = t; return true; }
+      return false;
+    },
+    get level() { return level; },
+    reset() { hist.length = 0; last = -9; level = 0; }
+  };
+}
+
+/* ---------- Tanzen ---------- */
+const DANCES = [
+  { id: 'huepf', n: 'Hüpf-Tanz' }, { id: 'dreh', n: 'Dreh-Tanz' }, { id: 'wackel', n: 'Wackel-Tanz' },
+  { id: 'pingu', n: 'Pinguin-Watscheln' }, { id: 'wink', n: 'Winke-Tanz' }
+];
+const nextDance = id => { const i = DANCES.findIndex(d => d.id === id); return DANCES[(i + 1) % DANCES.length]; };
+
+/* ---------- Texte ---------- */
+const mmss = sec => { sec = Math.max(0, Math.round(+sec || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+function hello(name, now) {
+  const h = new Date(now || Date.now()).getHours(), n = name ? ' ' + name : '';
+  if (h >= 19) return 'Guten Abend' + n + '! Kopfhörer auf!';
+  return 'Hallo' + n + '! Kopfhörer auf!';
+}
+
+root.ML = { KEY, VOL, SLEEP, LOCK_MIN, DEF, clean, read, write, locked, songDone, dusk, wake, sleepFade, queue, current, next, hasNext, beat, DANCES, nextDance, mmss, hello };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script type="module">import * as T from "./vendor/three-0.187.0/three.module.js"; window.THREE = T; window.dispatchEvent(new Event("three-ready"));</script>
+<script>/* Klarinetten-Abenteuer · 3D-Grundlage (v0.4, nur Testseite): three.js aus vendor/, Kenney-Modelle (CC0) aus assets/welt.bin.
+   - K3D.ready: Promise -> true, wenn 3D läuft (WebGL da, Modelle geladen, nicht abgeschaltet), sonst false (dann bleibt alles 2D).
+   - K3D.model(name): Kenney-Modell als Mesh (alle teilen ein Material mit Eckpunktfarben).
+   - K3D.char(cid, wear): eigene 3D-Figur (Flauschi, Rex, Finn, Robo) mit Kleidung; fig.pose(t, 'idle'|'run'|'float'|'cheer'|'wave').
+   - K3D.live(el, def): eine gemeinsame Bühne (ein WebGL-Renderer), def = { scene, camera, update(dt, t), resize(w, h) }.
+   - K3D.snap(cid, wear, w, h, opt): Standbild der Figur als Bild-Adresse (für Übungen, ohne laufende 3D-Grafik).
+   Abschalten: ?g=2d oder Elternbereich „Grafik: einfach“ (S.set.gfx = '2d'). */
+(function () {
+'use strict';
+const Q = new URLSearchParams(location.search);
+const K3D = window.K3D = { ok: false, failed: false, err: '', ready: null };
+let T = null;
+const pref2d = () => { try { const s = JSON.parse(localStorage.getItem('flauschi_klarinette_v1') || '{}'); return !!(s.set && s.set.gfx === '2d'); } catch (e) { return false; } };
+
+K3D.ready = new Promise(res => {
+  let done = false;
+  const fail = m => { if (done) return; done = true; K3D.failed = true; K3D.err = m; res(false); };
+  const go = async () => {
+    if (done) return;
+    try {
+      T = window.THREE;
+      if (Q.get('g') === '2d') return fail('2D per Adresse');
+      if (pref2d() && Q.get('g') !== '3d') return fail('2D gewählt');
+      const c = document.createElement('canvas');
+      if (!(c.getContext('webgl2') || c.getContext('webgl'))) return fail('kein WebGL');
+      const r = await fetch('assets/welt.bin'); if (!r.ok) return fail('welt.bin fehlt');
+      parse(await r.arrayBuffer()); shared();
+      done = true; K3D.ok = true; K3D.T = T; res(true);
+    } catch (e) { fail(String(e && e.message || e)); }
+  };
+  // 2D-Wunsch und fehlendes WebGL sofort erkennen, damit die App ohne Wartezeit 2D zeichnet
+  if (Q.get('g') === '2d') return fail('2D per Adresse');
+  if (pref2d() && Q.get('g') !== '3d') return fail('2D gewählt');
+  try { const c = document.createElement('canvas'); if (!(c.getContext('webgl2') || c.getContext('webgl'))) return fail('kein WebGL'); } catch (e) { return fail('kein WebGL'); }
+  if (window.THREE) go(); else { window.addEventListener('three-ready', go, { once: true }); setTimeout(() => { if (!window.THREE) fail('three.js nicht geladen'); }, 9000); }
+});
+
+/* ---------- Kenney-Modelle ---------- */
+const LIB = {}, GEO = {};
+function parse(buf) {
+  const hl = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
+  for (const name in head.models) LIB[name] = head.models[name].map(p => ({ p, base, buf }));
+}
+const S2L = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+function geo(name, k) {
+  const key = name + '#' + (k || 0); if (GEO[key]) return GEO[key];
+  const e = LIB[name] && LIB[name][k || 0]; if (!e) return null;
+  const { p, base, buf } = e, n = p.p[1], g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(buf, base + p.p[0], n * 3), 3));
+  g.setAttribute('normal', new T.BufferAttribute(new Int8Array(buf, base + p.nr, n * 3), 3, true));
+  const c8 = new Uint8Array(buf, base + p.c, n * 3), cf = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) cf[i] = S2L[c8[i]];
+  g.setAttribute('color', new T.BufferAttribute(cf, 3));
+  g.setIndex(new T.BufferAttribute(new Uint16Array(buf, base + p.i[0], p.i[1]), 1));
+  g.computeBoundingSphere(); g.userData = { pv: p.pv, b: p.b };
+  return (GEO[key] = g);
+}
+K3D.has = name => !!LIB[name];
+K3D.names = () => Object.keys(LIB);
+// Modell als Mesh; Teile (z. B. Truhendeckel) als Kinder mit Drehpunkt: m.parts[1]
+K3D.model = (name, o) => {
+  o = o || {};
+  const parts = LIB[name]; if (!parts) return new T.Group();
+  const root = new T.Group(); root.parts = [];
+  parts.forEach((_, k) => {
+    const g = geo(name, k), m = new T.Mesh(g, o.mat || K3D.M.world);
+    m.castShadow = o.cast !== false; m.receiveShadow = !!o.receive;
+    if (k === 0 && parts.length === 1) { root.add(m); root.parts.push(m); return; }
+    const piv = new T.Group(); piv.position.fromArray(g.userData.pv); piv.add(m); root.add(piv); root.parts.push(piv);
+  });
+  if (o.s) root.scale.setScalar(o.s);
+  return root;
+};
+
+/* ---------- Materialien, Licht, Himmel ---------- */
+K3D.M = {};
+const MATS = {};
+let TOON = null;
+function shared() {
+  T.ColorManagement.enabled = true;
+  K3D.M.world = new T.MeshLambertMaterial({ vertexColors: true });
+  const g = new Uint8Array([90, 170, 255]); TOON = new T.DataTexture(g, 3, 1, T.RedFormat); TOON.minFilter = TOON.magFilter = T.NearestFilter; TOON.needsUpdate = true;
+  K3D.M.line = outlineMat(0.011);
+}
+// Figuren-Farben: Toon-Schattierung (3 Stufen) passend zum gezeichneten Stil
+K3D.mat = (col, o) => {
+  o = o || {}; const key = col + '|' + (o.e || '') + '|' + (o.t || '') + '|' + (o.side || '');
+  if (MATS[key]) return MATS[key];
+  const m = new T.MeshToonMaterial({ color: col, gradientMap: TOON });
+  if (o.e) { m.emissive = new T.Color(o.e); m.emissiveIntensity = o.ei || 1; }
+  if (o.t) { m.transparent = true; m.opacity = o.t; }
+  if (o.side) m.side = T.DoubleSide;
+  return (MATS[key] = m);
+};
+// Umriss: Rückseiten etwas nach außen geschoben (dunkles Lila wie in den Zeichnungen)
+function outlineMat(w) {
+  const m = new T.MeshBasicMaterial({ color: 0x4a3a5c, side: T.BackSide });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);\n mvPosition.xyz += normalize(normalMatrix * normal) * ${w.toFixed(4)};\n gl_Position = projectionMatrix * mvPosition;`); };
+  return m;
+}
+K3D.sky = (top, bottom) => {
+  const c = document.createElement('canvas'); c.width = 2; c.height = 256; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, top); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+};
+// Standardlicht: Himmel/Boden + Sonne mit weichem Schatten (Schatten nur um den Mittelpunkt, size = halbe Breite)
+K3D.lights = (scene, o) => {
+  o = o || {};
+  const hemi = new T.HemisphereLight(o.sky || 0xdff4ff, o.ground || 0x8a7a6a, o.hi == null ? 1.6 : o.hi); scene.add(hemi);
+  const sun = new T.DirectionalLight(o.sun || 0xfff2dd, o.si == null ? 2.2 : o.si);
+  sun.position.set(o.sx == null ? 4 : o.sx, 8, o.sz == null ? 6 : o.sz);
+  if (o.shadow !== false) {
+    sun.castShadow = true; const s = o.size || 6, sc = sun.shadow.camera;
+    sc.left = -s; sc.right = s; sc.top = s; sc.bottom = -s; sc.near = 0.5; sc.far = 40;
+    sun.shadow.mapSize.set(o.map || 1024, o.map || 1024); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+  }
+  scene.add(sun); scene.add(sun.target);
+  return { hemi, sun };
+};
+// Text als Bild im Raum (immer zur Kamera)
+K3D.textSprite = (txt, o) => {
+  o = o || {}; const fs = o.size || 64, c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = `800 ${fs}px system-ui, sans-serif`; const w = Math.ceil(g.measureText(txt).width) + fs * 0.6;
+  c.width = w; c.height = Math.ceil(fs * 1.4);
+  g.font = `800 ${fs}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (o.stroke !== false) { g.lineWidth = fs * 0.16; g.strokeStyle = o.stroke || '#fff'; g.lineJoin = 'round'; g.strokeText(txt, w / 2, c.height / 2); }
+  g.fillStyle = o.color || '#7b5cff'; g.fillText(txt, w / 2, c.height / 2);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+  const h = o.h || 0.4; sp.scale.set(h * w / c.height, h, 1); return sp;
+};
+K3D.glowTex = (col) => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  gr.addColorStop(0, col || 'rgba(255,240,150,1)'); gr.addColorStop(1, 'rgba(255,240,150,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+};
+K3D.starTex = (col) => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = col || '#ffe66d'; g.beginPath();
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? 9 : 30, a = i / 10 * Math.PI * 2 - Math.PI / 2; g.lineTo(32 + r * Math.cos(a), 32 + r * Math.sin(a)); } g.fill();
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+};
+// Wasser: flache Wellen im Shader (kantig beleuchtet), sehr günstig
+K3D.water = (w, d, col, o) => {
+  o = o || {};
+  const g = new T.PlaneGeometry(w, d, o.seg || 48, o.seg || 48); g.rotateX(-Math.PI / 2);
+  const m = new T.MeshLambertMaterial({ color: col || 0x46c4f0, flatShading: true, transparent: true, opacity: o.op || 0.93 });
+  const u = { t: { value: 0 } }; m.userData.u = u;
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uT = u.t;
+    sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec4 wp = modelMatrix * vec4(transformed, 1.0);
+      transformed.y += sin(wp.x * 1.3 + uT * 1.4) * 0.05 + cos(wp.z * 1.1 + uT * 1.1) * 0.05 + sin((wp.x + wp.z) * 2.3 + uT * 2.0) * 0.025;`);
+  };
+  const mesh = new T.Mesh(g, m); mesh.receiveShadow = true; mesh.tick = t => { u.t.value = t; }; return mesh;
+};
+
+/* ---------- gemeinsame Bühne ---------- */
+let R = null, LIVE = null, RAF = 0, LAST = 0, RO = null; const Q3 = { n: 0, sum: 0, pr: 0 };
+const DPR = () => Math.min(window.devicePixelRatio || 1, 1.5);
+function renderer() {
+  if (R) return R;
+  R = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'default' }); R.setClearColor(0x000000, 0);
+  Q3.pr = DPR(); R.setPixelRatio(Q3.pr); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap;
+  R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.NoToneMapping;
+  R.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
+  R.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); K3D.lost = true; });
+  return R;
+}
+K3D.renderer = renderer;
+K3D.live = (el, def) => {
+  K3D.stopLive();
+  const r = renderer(); el.appendChild(r.domElement); LIVE = { el, def, t: 0 };
+  const fit = () => {
+    const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
+    r.setSize(w, h, false); if (def.camera.isPerspectiveCamera) { def.camera.aspect = w / h; def.camera.updateProjectionMatrix(); }
+    if (def.resize) def.resize(w, h);
+  };
+  fit(); RO = new ResizeObserver(fit); RO.observe(el);
+  LAST = performance.now(); Q3.n = -30; Q3.sum = 0;
+  const loop = now => {
+    if (!LIVE) return; RAF = requestAnimationFrame(loop);
+    if (document.hidden) { LAST = now; return; }
+    const raw = (now - LAST) / 1000, dt = Math.min(0.05, raw); LAST = now; LIVE.t += dt;
+    // Qualität: läuft es dauerhaft unter ~35 Bildern/s, wird die Auflösung stufenweise gesenkt (schont das Tablet und die Tonerkennung)
+    Q3.n++; if (Q3.n > 0) Q3.sum += raw; if (Q3.n >= 90) { const avg = Q3.sum / 90; Q3.n = 0; Q3.sum = 0; if (avg > 1 / 35 && Q3.pr > 0.6) { Q3.pr = Math.max(0.6, Q3.pr - 0.2); r.setPixelRatio(Q3.pr); fit(); K3D.low = true; } }
+    try { if (def.update) def.update(dt, LIVE.t); r.render(def.scene, def.camera); } catch (e) { console.error(e); K3D.stopLive(); }
+  };
+  RAF = requestAnimationFrame(loop);
+  return LIVE;
+};
+K3D.stopLive = () => {
+  if (!LIVE) return; cancelAnimationFrame(RAF);
+  if (RO) { RO.disconnect(); RO = null; }
+  const d = LIVE.def; LIVE = null;
+  if (R && R.domElement.parentNode) R.domElement.parentNode.removeChild(R.domElement);
+  if (d.dispose) d.dispose();
+};
+K3D.isLive = el => !!(LIVE && (!el || LIVE.el === el));
+// Bildschirm-Punkt -> Strahl gegen Objekte
+K3D.pick = (ev, camera, objs) => {
+  if (!R) return null; const b = R.domElement.getBoundingClientRect();
+  const v = new T.Vector2(((ev.clientX - b.left) / b.width) * 2 - 1, -((ev.clientY - b.top) / b.height) * 2 + 1);
+  const rc = new T.Raycaster(); rc.setFromCamera(v, camera); const hit = rc.intersectObjects(objs, true)[0];
+  return hit || null;
+};
+// Weltpunkt -> Bildschirm (CSS-Pixel im Bühnen-Element)
+K3D.toScreen = (p, camera, el) => { const v = p.clone().project(camera); return { x: (v.x + 1) / 2 * el.clientWidth, y: (1 - v.y) / 2 * el.clientHeight, vis: v.z < 1 && v.z > -1 }; };
+
+/* ---------- Figuren (eigene Modelle aus Grundformen) ----------
+   Gemeinsames Gerüst, damit jede Kleidung jeder Figur passt: Füße bei y 0, Blick nach +x.
+   Anker: H (Kopf), NK (Hals), TL (Schweif), BK (Rücken), legs[0..3], FR (Freund). */
+const C = { O: 0x4a3a5c, CR: 0xfff3df, W: 0xffffff, K: 0x2d2238, PINK: 0xffa3be };
+const RB = [0xff8fa3, 0xffb86b, 0xffe66d, 0x8ee08a, 0x7cc8ff, 0xa996ff, 0xe59bff];
+const SPH = {}, sph = (seg) => SPH[seg] || (SPH[seg] = new T.SphereGeometry(1, seg, Math.max(6, seg * 0.66 | 0)));
+function mesh(g, col, o) {
+  o = o || {}; const m = new T.Mesh(g, typeof col === 'object' ? col : K3D.mat(col, o)); m.castShadow = true;
+  if (o.line !== false) { const l = new T.Mesh(g, K3D.M.line); l.castShadow = false; m.add(l); }
+  return m;
+}
+const ball = (r, col, o) => { const m = mesh(sph(o && o.seg || 18), col, o); m.scale.setScalar(r); return m; };
+const ell = (rx, ry, rz, col, o) => { const m = mesh(sph(o && o.seg || 20), col, o); m.scale.set(rx, ry, rz); return m; };
+const at = (m, x, y, z) => { m.position.set(x, y, z || 0); return m; };
+const cap = (r, len, col, o) => mesh(new T.CapsuleGeometry(r, len, 4, 10), col, o);
+const cone = (r, h, col, o) => mesh(new T.ConeGeometry(r, h, o && o.seg || 14), col, o);
+const cyl = (r1, r2, h, col, o) => mesh(new T.CylinderGeometry(r1, r2, h, o && o.seg || 16), col, o);
+const box = (w, h, d, col, o) => mesh(new T.BoxGeometry(w, h, d), col, o);
+const tor = (r, t, col, arc, o) => mesh(new T.TorusGeometry(r, t, 8, 20, arc || Math.PI * 2), col, o);
+function grp(...a) { const g = new T.Group(); a.forEach(x => x && g.add(x)); return g; }
+function eyes(H, x, y, zs, r) {
+  [-1, 1].forEach(s => {
+    const e = at(ball(r || 0.034, C.K, { line: false, seg: 12 }), x, y, s * zs); H.add(e);
+    H.add(at(ball((r || 0.034) * 0.38, C.W, { line: false, seg: 8 }), x + 0.018, y + 0.014, s * zs + (s > 0 ? 0.01 : -0.01) * 0));
+  });
+}
+function cheeks(H, x, y, zs, col) { [-1, 1].forEach(s => { const c = at(ell(0.012, 0.024, 0.034, col || C.PINK, { line: false, seg: 10 }), x, y, s * zs); c.rotation.y = s * 0.9; H.add(c); }); }
+function legSet(F, cols, hoof, y0) {
+  F.legs = [];
+  [[0.17, 0.1], [0.17, -0.1], [-0.17, 0.1], [-0.17, -0.1]].forEach(([x, z], i) => {
+    const piv = new T.Group(); piv.position.set(x, y0, z);
+    const L = at(cap(0.058, y0 - 0.12, cols[i % 2]), 0, -(y0 - 0.06) / 2 - 0.03, 0); piv.add(L);
+    piv.add(at(cyl(0.064, 0.068, 0.07, hoof), 0, -y0 + 0.035, 0));
+    piv.foot = -y0; F.B.add(piv); F.legs.push(piv);
+  });
+}
+const BUILD = {
+  alpaka(F) {
+    legSet(F, [0xf1e3cc, C.CR], 0x8a6a5c, 0.36);
+    // Regenbogen-Wolle: Kugeln in den Farben des Regenbogens
+    const wool = new T.Group(); F.B.add(wool);
+    [[-0.2, 0.52, 0, 0.17], [-0.08, 0.58, 0, 0.19], [0.06, 0.58, 0, 0.19], [0.18, 0.52, 0, 0.17], [-0.14, 0.44, 0.06, 0.15], [0.12, 0.44, 0.06, 0.15], [-0.14, 0.44, -0.06, 0.15], [0.12, 0.44, -0.06, 0.15], [0, 0.66, 0.05, 0.13], [-0.02, 0.48, 0, 0.2]]
+      .forEach((b, i) => wool.add(at(ball(b[3], RB[i % RB.length]), b[0], b[1], b[2])));
+    const neck = at(cap(0.085, 0.28, C.CR), 0.25, 0.76, 0); neck.rotation.z = -0.25; F.B.add(neck);
+    const H = F.H; H.position.set(0.32, 0.98, 0);
+    H.add(ell(0.15, 0.135, 0.13, C.CR));
+    H.add(at(ell(0.08, 0.06, 0.08, C.W), 0.12, -0.05, 0));
+    H.add(at(ball(0.012, C.O, { line: false }), 0.2, -0.04, 0.03)); H.add(at(ball(0.012, C.O, { line: false }), 0.2, -0.04, -0.03));
+    [-1, 1].forEach(s => { const e = at(ell(0.035, 0.08, 0.03, C.CR), -0.02, 0.15, s * 0.09); e.rotation.x = s * -0.35; H.add(e); const ei = at(ell(0.015, 0.05, 0.012, C.PINK, { line: false }), -0.0, 0.15, s * 0.11); ei.rotation.x = s * -0.35; H.add(ei); });
+    [[0xff8fa3, -0.04, 0.13, 0.05], [0x7cc8ff, -0.04, 0.13, -0.05], [0xffe66d, 0.02, 0.15, 0]].forEach(c => H.add(at(ball(0.055, c[0]), c[1], c[2], c[3])));
+    eyes(H, 0.11, 0.03, 0.07); cheeks(H, 0.1, -0.03, 0.105);
+    F.TL.position.set(-0.36, 0.56, 0); F.TL.add(at(ball(0.08, 0xff9ec4), -0.03, 0, 0)); F.TL.add(at(ball(0.035, 0xffe66d), -0.07, 0.05, 0.03));
+    F.NK.position.set(0.28, 0.8, 0); F.BK.position.set(0, 0.74, 0); F.headTop = 0.17;
+  },
+  dino(F) {
+    const G = 0x7ccf6a, GD = 0x5fb055;
+    legSet(F, [0x62b85a, G], 0x3f8a3a, 0.34);
+    F.B.add(at(ell(0.34, 0.22, 0.22, G), 0, 0.5, 0));
+    F.B.add(at(ell(0.22, 0.12, 0.17, 0xd9f5b5, { line: false }), 0.06, 0.42, 0));
+    [[-0.16, 0.68], [0, 0.73], [0.16, 0.68]].forEach(p => { const s = at(cone(0.05, 0.1, 0xffb03a, { seg: 6 }), p[0], p[1], 0); s.rotation.z = -p[0] * 1.5; F.B.add(s); });
+    [[-0.1, 0.62, 0.15], [0.12, 0.6, 0.16], [0.02, 0.66, -0.15]].forEach(p => F.B.add(at(ball(0.03, GD, { line: false }), p[0], p[1], p[2])));
+    const neck = at(cap(0.1, 0.16, G), 0.28, 0.66, 0); neck.rotation.z = -0.6; F.B.add(neck);
+    const H = F.H; H.position.set(0.38, 0.84, 0);
+    H.add(ell(0.17, 0.15, 0.15, G)); H.add(at(ell(0.1, 0.075, 0.12, G), 0.12, -0.04, 0));
+    [-1, 1].forEach(s => H.add(at(ball(0.035, 0xffb03a), -0.05, 0.14, s * 0.07)));
+    eyes(H, 0.12, 0.04, 0.075); cheeks(H, 0.12, -0.04, 0.11, 0xff9fb5);
+    const mouth = at(tor(0.05, 0.008, C.O, Math.PI, { line: false }), 0.2, -0.06, 0); mouth.rotation.set(0, Math.PI / 2, Math.PI); H.add(mouth);
+    F.TL.position.set(-0.3, 0.5, 0); const tl = at(cone(0.12, 0.42, G), -0.2, -0.04, 0); tl.rotation.z = Math.PI / 2 + 0.25; F.TL.add(tl);
+    F.NK.position.set(0.32, 0.72, 0); F.BK.position.set(0, 0.74, 0); F.headTop = 0.15;
+  },
+  fuchs(F) {
+    const OR = 0xff8c3a, CRm = 0xfff6e6;
+    legSet(F, [0xe8752a, OR], 0x4a3028, 0.34);
+    F.B.add(at(ell(0.32, 0.19, 0.19, OR), 0, 0.5, 0));
+    F.B.add(at(ell(0.13, 0.14, 0.13, CRm, { line: false }), 0.2, 0.5, 0));
+    const neck = at(cap(0.09, 0.14, OR), 0.27, 0.65, 0); neck.rotation.z = -0.5; F.B.add(neck);
+    const H = F.H; H.position.set(0.36, 0.84, 0);
+    H.add(ell(0.15, 0.13, 0.14, OR));
+    const sn = at(cone(0.075, 0.17, CRm), 0.17, -0.04, 0); sn.rotation.z = -Math.PI / 2; H.add(sn);
+    H.add(at(ball(0.026, C.K, { line: false }), 0.255, -0.04, 0));
+    H.add(at(ell(0.06, 0.06, 0.13, CRm, { line: false }), 0.07, -0.07, 0));
+    [-1, 1].forEach(s => { const e = at(cone(0.05, 0.13, OR, { seg: 4 }), -0.02, 0.15, s * 0.08); e.rotation.x = s * -0.25; H.add(e); const ei = at(cone(0.022, 0.07, 0x4a3028, { seg: 4, line: false }), 0.004, 0.16, s * 0.085); ei.rotation.x = s * -0.25; H.add(ei); });
+    eyes(H, 0.11, 0.04, 0.07);
+    F.TL.position.set(-0.3, 0.52, 0); const tl = at(ell(0.22, 0.1, 0.1, OR), -0.16, 0.06, 0); tl.rotation.z = 0.5; F.TL.add(tl);
+    const tip = at(ell(0.08, 0.075, 0.075, CRm), -0.34, 0.16, 0); F.TL.add(tip);
+    F.NK.position.set(0.3, 0.72, 0); F.BK.position.set(0, 0.7, 0); F.headTop = 0.14;
+  },
+  robo(F) {
+    const BL = 0xa9c0dd, BD = 0x8aa3c4, SC = 0xe8f1ff;
+    legSet(F, [BD, BL], 0x4d6382, 0.34);
+    F.B.add(at(box(0.62, 0.32, 0.36, BL), 0, 0.5, 0));
+    F.B.add(at(box(0.32, 0.17, 0.02, SC), 0, 0.5, 0.185));
+    [[0xff5a8a, -0.09], [0xffcf2e, 0], [0x2fb35a, 0.09]].forEach(b => F.B.add(at(ball(0.03, b[0], { line: false }), b[1], 0.5, 0.2)));
+    const neck = at(cyl(0.05, 0.05, 0.22, BD), 0.25, 0.7, 0); F.B.add(neck);
+    const H = F.H; H.position.set(0.32, 0.88, 0);
+    H.add(box(0.3, 0.26, 0.3, BL));
+    const scr = at(box(0.02, 0.15, 0.22, SC), 0.155, 0.0, 0); H.add(scr);
+    eyes(H, 0.17, 0.02, 0.055, 0.03);
+    H.add(at(box(0.01, 0.012, 0.09, C.O, { line: false }), 0.168, -0.045, 0));
+    const ant = at(cyl(0.01, 0.01, 0.12, C.O, { line: false }), 0, 0.19, 0); H.add(ant); H.add(at(ball(0.035, 0xff5a8a, { e: 0xff5a8a, ei: 0.4 }), 0, 0.26, 0));
+    [-1, 1].forEach(s => { const e = at(cyl(0.045, 0.045, 0.04, 0xffcf2e), 0, 0, s * 0.17); e.rotation.x = Math.PI / 2; H.add(e); });
+    F.TL.position.set(-0.32, 0.56, 0); const sp = at(cyl(0.015, 0.015, 0.2, 0x4d6382, { line: false }), -0.05, 0.08, 0); sp.rotation.z = 0.5; F.TL.add(sp); F.TL.add(at(box(0.1, 0.08, 0.08, 0xffcf2e), -0.1, 0.18, 0));
+    F.NK.position.set(0.28, 0.78, 0); F.BK.position.set(0, 0.68, 0); F.headTop = 0.15;
+  }
+};
+// Kleidung: alles an den Ankern; Werte relativ zum Kopf-Mittelpunkt
+const WEAR = {
+  hat: {
+    party: H => { const c = at(cone(0.08, 0.2, 0xff5a8a), 0, 0.1, 0); c.add(at(ball(0.035, 0xffe66d), 0, 0.11, 0)); const s = at(tor(0.07, 0.012, 0xffe66d, 0, { line: false }), 0, -0.04, 0); s.rotation.x = Math.PI / 2; c.add(s); return c; },
+    phones: H => { const g = grp(); const b = at(tor(0.16, 0.022, 0x7b5cff, Math.PI), 0, -0.02, 0); b.rotation.y = Math.PI / 2; g.add(b); [-1, 1].forEach(s => { const p = at(cyl(0.06, 0.06, 0.05, 0xff5a8a), 0, -0.04, s * 0.16); p.rotation.x = Math.PI / 2; g.add(p); }); return g; },
+    flowers: H => { const g = grp(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; g.add(at(ball(0.035, [0xff8fa3, 0xffe66d, 0xa996ff][i % 3]), Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12)); } return g; },
+    beret: H => { const g = grp(at(ell(0.15, 0.045, 0.15, 0xe0483e), -0.02, 0.02, 0)); g.add(at(cyl(0.012, 0.012, 0.05, 0xe0483e, { line: false }), -0.02, 0.07, 0)); g.rotation.z = 0.2; return g; },
+    wizard: H => { const g = grp(at(cyl(0.18, 0.18, 0.02, 0x5b4bd6), 0, 0, 0)); const c = at(cone(0.11, 0.34, 0x6a5af9), 0, 0.17, 0); c.rotation.z = 0.15; g.add(c); g.add(at(ball(0.025, 0xffe66d, { e: 0xffe66d, ei: 0.5 }), 0.03, 0.22, 0.08)); g.add(at(ball(0.02, 0xffe66d, { e: 0xffe66d, ei: 0.5 }), -0.03, 0.12, 0.09)); return g; },
+    crown: H => { const g = grp(at(cyl(0.11, 0.1, 0.07, 0xffcf2e, { e: 0x664400, ei: 0.3 }), 0, 0.03, 0)); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; g.add(at(cone(0.025, 0.07, 0xffcf2e, { seg: 4 }), Math.cos(a) * 0.09, 0.1, Math.sin(a) * 0.09)); } g.add(at(ball(0.025, 0xff5a8a, { line: false }), 0.1, 0.03, 0)); return g; },
+    // Weihnachtsmütze (Schlittenflug der Klarinette): rote Zipfelmütze mit weißem Rand, Spitze nach hinten gekippt, Bommel
+    santa: H => { const g = grp(); const r = at(tor(0.135, 0.04, 0xffffff), 0, 0, 0); r.rotation.x = Math.PI / 2; g.add(r);
+      const c = at(cone(0.14, 0.32, 0xe0483e), -0.04, 0.15, 0); c.rotation.z = 0.5; g.add(c); g.add(at(ball(0.05, 0xffffff), -0.17, 0.27, 0)); return g; },
+    helmet: H => { const g = grp(); const h = at(mesh(new T.SphereGeometry(0.17, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xe0483e), 0, -0.06, 0); g.add(h); g.add(at(box(0.03, 0.02, 0.3, 0xffffff, { line: false }), 0, 0.105, 0)); return g; }
+  },
+  eyes: {
+    shades: () => { const g = grp(); [-1, 1].forEach(s => { const l = at(cyl(0.045, 0.045, 0.012, 0x2d2238, { line: false }), 0, 0, s * 0.07); l.rotation.z = Math.PI / 2; g.add(l); }); g.add(at(box(0.01, 0.01, 0.06, 0x2d2238, { line: false }), 0, 0.01, 0)); return g; },
+    hearts: () => { const g = grp(); [-1, 1].forEach(s => { const l = at(cyl(0.048, 0.048, 0.012, 0xff4f8b, { line: false, t: 0.9 }), 0, 0, s * 0.07); l.rotation.z = Math.PI / 2; g.add(l); }); g.add(at(box(0.01, 0.01, 0.06, 0xff4f8b, { line: false }), 0, 0.01, 0)); return g; },
+    starglasses: () => { const g = grp(); [-1, 1].forEach(s => { const sh = new T.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.026 : 0.06, a = i / 10 * Math.PI * 2 + Math.PI / 2; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); } const m = at(mesh(new T.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false }), 0xffcf2e, { line: false }), 0, 0, s * 0.07); m.rotation.y = Math.PI / 2; g.add(m); }); return g; }
+  },
+  neck: {
+    bow: () => { const g = grp(at(ball(0.03, 0xff5a8a), 0.02, 0, 0)); [-1, 1].forEach(s => { const c = at(cone(0.05, 0.09, 0xff5a8a), 0.02, 0, s * 0.06); c.rotation.x = s * Math.PI / 2; g.add(c); }); return g; },
+    scarf: () => { const g = grp(); const t = at(tor(0.1, 0.035, 0xe0483e), -0.02, 0, 0); t.rotation.x = Math.PI / 2; t.rotation.y = 0.5; g.add(t); g.add(at(box(0.06, 0.16, 0.03, 0xe0483e), 0.02, -0.09, 0.08)); return g; },
+    bell: () => { const g = grp(); const t = at(tor(0.09, 0.015, 0xff5a8a, 0, { line: false }), -0.02, 0, 0); t.rotation.x = Math.PI / 2; g.add(t); g.add(at(ball(0.045, 0xffcf2e, { e: 0x664400, ei: 0.3 }), 0.07, -0.05, 0)); return g; }
+  },
+  tail: { tailbow: () => { const g = grp(at(ball(0.025, 0xffd23f), 0, 0.06, 0)); [-1, 1].forEach(s => { const c = at(cone(0.04, 0.08, 0xff5a8a), 0, 0.06, s * 0.05); c.rotation.x = s * Math.PI / 2; g.add(c); }); return g; } },
+  back: {
+    // Federflügel: je Seite drei Federn als Fächer, aufgestellt nach oben-hinten; pose() kippt sie seitlich nach außen und schlägt damit
+    wings: F => { const g = grp(); F.wing = []; [-1, 1].forEach(s => {
+      const p = new T.Group(); p.position.set(-0.03, 0.02, s * 0.11); p.scale.setScalar(1.5);
+      [[1.25, 0.2, 0xffffff], [0.85, 0.24, 0xf4faff], [0.45, 0.2, 0xe2f1ff], [0.1, 0.15, 0xd3eaff]].forEach(([a, L, col]) => {
+        const f = at(ell(L / 2, 0.048, 0.016, col, { seg: 14 }), -Math.cos(a) * L * 0.5, Math.sin(a) * L * 0.5, 0); f.rotation.z = Math.PI - a; p.add(f); });
+      p.add(at(ball(0.045, 0xffffff, { seg: 12 }), 0, 0.01, 0));
+      g.add(p); F.wing.push(p); p.side = s; }); return g; },
+    blanket: () => { const g = grp(); const b = at(mesh(new T.CylinderGeometry(0.21, 0.21, 0.32, 16, 1, true, -Math.PI / 2 - 1.1, 2.2), 0xa996ff, { side: 1 }), 0, -0.1, 0); b.rotation.x = Math.PI / 2; g.add(b); return g; },
+    cape: F => { const g = grp(); const piv = new T.Group(); piv.position.set(0.12, 0.02, 0); const c = at(box(0.46, 0.02, 0.44, 0xe0483e), -0.23, 0, 0); piv.add(c); g.add(piv); F.cape = piv; return g; }
+  },
+  feet: {
+    boots: L => at(cyl(0.075, 0.08, 0.12, 0xffd23f), 0, L.foot + 0.06, 0),
+    turbo: L => { const g = grp(at(cyl(0.075, 0.08, 0.1, 0xe0483e), 0, L.foot + 0.05, 0)); const f = at(cone(0.04, 0.12, 0xffb86b, { line: false, e: 0xff8800, ei: 0.6 }), -0.09, L.foot + 0.04, 0); f.rotation.z = Math.PI / 2; g.add(f); return g; }
+  },
+  friend: {
+    fly: F => { const g = grp(at(cap(0.012, 0.05, C.K, { line: false }), 0, 0, 0)); F.flyW = []; [-1, 1].forEach(s => { const w = at(ell(0.05, 0.004, 0.04, s > 0 ? 0xffa3e0 : 0x7cc8ff, { line: false }), 0, 0, s * 0.04); g.add(w); F.flyW.push(w); w.side = s; }); return g; },
+    chick: () => { const g = grp(ball(0.07, 0xffe14d), at(ball(0.05, 0xffe14d), 0.04, 0.08, 0)); const b = at(cone(0.02, 0.04, 0xff9a2e, { line: false }), 0.1, 0.08, 0); b.rotation.z = -Math.PI / 2; g.add(b); g.add(at(ball(0.012, C.K, { line: false }), 0.07, 0.1, 0.03)); return g; },
+    magnet: () => { const g = grp(); const u = at(tor(0.06, 0.022, 0xe0483e, Math.PI), 0, 0, 0); u.rotation.z = Math.PI; g.add(u); [-1, 1].forEach(s => g.add(at(cyl(0.022, 0.022, 0.04, 0xdddddd), s * 0.06, 0.02, 0))); return g; }
+  }
+};
+let NOTE_TEX = null, SPARK_TEX = null;
+K3D.char = (cid, wear) => {
+  wear = wear || {};
+  const F = new T.Group(); F.cid = BUILD[cid] ? cid : 'alpaka';
+  F.B = new T.Group(); F.add(F.B);
+  F.H = new T.Group(); F.NK = new T.Group(); F.TL = new T.Group(); F.BK = new T.Group(); F.FR = new T.Group();
+  BUILD[F.cid](F);
+  F.B.add(F.H, F.NK, F.TL, F.BK); F.add(F.FR);
+  const W = wear;
+  if (W.hat && WEAR.hat[W.hat]) { const h = WEAR.hat[W.hat](F.H); h.position.y += F.headTop; F.H.add(h); }
+  if (W.eyes && WEAR.eyes[W.eyes]) { const e = WEAR.eyes[W.eyes](); e.position.set(F.cid === 'robo' ? 0.18 : 0.135, 0.035, 0); F.H.add(e); }
+  if (W.neck && WEAR.neck[W.neck]) F.NK.add(WEAR.neck[W.neck]());
+  if (W.tail && WEAR.tail[W.tail]) F.TL.add(WEAR.tail[W.tail]());
+  if (W.back && WEAR.back[W.back]) F.BK.add(WEAR.back[W.back](F));
+  if (W.feet && WEAR.feet[W.feet]) F.legs.forEach(L => L.add(WEAR.feet[W.feet](L)));
+  if (W.friend && WEAR.friend[W.friend]) { const f = WEAR.friend[W.friend](F); F.FR.add(f); if (W.friend === 'chick') { F.FR.position.set(-0.1, 0.78, 0); F.chick = true; } else F.FR.position.set(0.5, 1.2, 0.15); }
+  if (W.fx === 'notes' || W.fx === 'sparkle') {
+    if (!NOTE_TEX) { NOTE_TEX = K3D.textSprite('♪', { color: '#7b5cff', size: 64, h: 0.2 }).material.map; SPARK_TEX = K3D.starTex('#ffcf2e'); }
+    F.fx = [];
+    for (let i = 0; i < 4; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: W.fx === 'notes' ? NOTE_TEX : SPARK_TEX, transparent: true, depthWrite: false })); s.scale.setScalar(W.fx === 'notes' ? 0.16 : 0.13); s.ph = i / 4; F.add(s); F.fx.push(s); }
+  }
+  F.traverse(o => { if (o.isMesh && o.material !== K3D.M.line) o.castShadow = true; });
+  F.blinkT = 2 + Math.random() * 3;
+  F.pose = (t, mode) => pose(F, t, mode);
+  F.pose(0, 'idle');
+  return F;
+};
+function pose(F, t, mode) {
+  const L = F.legs, B = F.B, H = F.H;
+  B.position.y = 0; B.rotation.z = 0; H.rotation.set(0, F.look || 0, 0);
+  if (mode === 'run') {
+    const a = Math.sin(t * 12); L[0].rotation.z = L[3].rotation.z = a * 0.6; L[1].rotation.z = L[2].rotation.z = -a * 0.6;
+    B.position.y = Math.abs(Math.cos(t * 12)) * 0.04; B.rotation.z = Math.sin(t * 12) * 0.03; H.rotation.z = Math.sin(t * 12 + 1) * 0.05;
+  } else if (mode === 'float') {
+    L[0].rotation.z = L[1].rotation.z = 0.5; L[2].rotation.z = L[3].rotation.z = -0.45; B.position.y = Math.sin(t * 4) * 0.02; B.rotation.z = 0.06; H.rotation.z = 0.06;
+  } else if (mode === 'cheer') {
+    const a = Math.abs(Math.sin(t * 6)); L.forEach((l, i) => { l.rotation.z = (i < 2 ? 1 : -1) * a * 0.5; }); B.position.y = a * 0.22; H.rotation.z = Math.sin(t * 6) * 0.15; B.rotation.z = Math.sin(t * 6) * 0.05;
+  } else if (mode === 'wave') {
+    L[0].rotation.z = 0.6 + Math.sin(t * 9) * 0.5; L[1].rotation.z = L[2].rotation.z = L[3].rotation.z = 0; B.rotation.z = -0.08; H.rotation.z = Math.sin(t * 3) * 0.08;
+  } else {
+    L.forEach(l => { l.rotation.z = 0; }); B.position.y = Math.sin(t * 2.4) * 0.006; H.rotation.z = Math.sin(t * 1.6) * 0.06; H.rotation.y = (F.look || 0) + Math.sin(t * 0.7) * 0.15;
+  }
+  // Blinzeln: Augen kurz flach (alle kleinen schwarzen Kugeln am Kopf)
+  if (!F.eyeM) { F.eyeM = []; H.children.forEach(c => { if (c.isMesh && c.material.color && c.material.color.getHex() === 0x2d2238 && c.scale.x < 0.05) F.eyeM.push(c); }); }
+  const bl = (t % 4.2) > 4.05; F.eyeM.forEach(e => { e.scale.y = bl ? e.scale.x * 0.15 : e.scale.x; });
+  F.TL.rotation.x = Math.sin(t * (mode === 'run' ? 10 : 3)) * 0.25; F.TL.rotation.z = Math.sin(t * 2) * 0.1;
+  if (F.wing) F.wing.forEach(w => { w.rotation.x = w.side * (0.42 + Math.sin(t * (mode === 'float' ? 16 : 3)) * (mode === 'float' ? 0.5 : 0.12)); });
+  if (F.cape) F.cape.rotation.z = 0.55 + Math.sin(t * (mode === 'run' ? 10 : 2)) * (mode === 'run' ? 0.15 : 0.05) - (mode === 'run' || mode === 'float' ? 0.35 : 0);
+  if (F.flyW) { F.FR.position.y = 1.2 + Math.sin(t * 2) * 0.08; F.FR.position.x = 0.5 + Math.sin(t * 1.3) * 0.08; F.flyW.forEach(w => { w.rotation.x = w.side * Math.sin(t * 20) * 0.8; }); }
+  else if (F.FR.children.length && !F.chick) F.FR.position.y = 1.15 + Math.sin(t * 3) * 0.05;
+  if (F.chick) F.FR.position.y = 0.78 + B.position.y + Math.abs(Math.sin(t * 3)) * 0.02;
+  if (F.fx) F.fx.forEach((s, i) => { const p = (t * 0.3 + s.ph) % 1, a = s.ph * 6.28 + t * 0.6; s.position.set(Math.cos(a) * 0.5, 0.4 + p * 0.9, Math.sin(a) * 0.35); s.material.opacity = Math.sin(p * Math.PI); });
+}
+
+/* ---------- Standbild der Figur (eigener kleiner Renderer, Ergebnis wird zwischengespeichert) ---------- */
+let SR = null, SS = null, SC = null;
+const SNAPS = {};
+K3D.snap = (cid, wear, w, h, o) => {
+  o = o || {}; w = w || 240; h = h || 240;
+  const key = [cid, JSON.stringify(wear || {}), w, h, o.yaw, o.pose, o.ground].join('|'); if (SNAPS[key]) return SNAPS[key];
+  if (!SR) {
+    SR = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); SR.outputColorSpace = T.SRGBColorSpace;
+    SR.shadowMap.enabled = true; SR.shadowMap.type = T.PCFShadowMap; SR.setClearColor(0x000000, 0);
+    SS = new T.Scene(); K3D.lights(SS, { size: 1.5, sx: 2, sz: 4 });
+    const sh = new T.Mesh(new T.CircleGeometry(0.55, 24).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: 0.22 })); sh.receiveShadow = true; SS.add(sh); SS.ground = sh;
+    SC = new T.PerspectiveCamera(30, 1, 0.1, 20);
+  }
+  SR.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); SR.setSize(w, h, false);
+  const F = K3D.char(cid, wear); F.rotation.y = o.yaw == null ? -0.55 : o.yaw; F.pose(o.t || 0.3, o.pose || 'idle'); SS.add(F);
+  SS.ground.visible = o.ground !== false;
+  SC.aspect = w / h; SC.position.set(0, 0.8, o.dist || 2.95); SC.lookAt(0, 0.6, 0); SC.fov = 30 * Math.max(1, (1 / SC.aspect) * 0.9); SC.updateProjectionMatrix();
+  SR.render(SS, SC); const url = SR.domElement.toDataURL('image/png');
+  SS.remove(F); F.traverse(x => { if (x.geometry && !Object.values(SPH).includes(x.geometry)) x.geometry.dispose(); });
+  return (SNAPS[key] = url);
+};
+
+K3D.CHAR_IDS = ['alpaka', 'dino', 'fuchs', 'robo'];
+})();
+</script>
+<script>/* Flauschi Musik · 3D-Musik-Garten (three.js über k3d.js aus Flauschi Land/Klarinette).
+   Eine schwebende Insel: in der Mitte ein Brunnen mit goldener Note, darum eine Tanzfläche, vorn bunte Notenblasen (je Lied eine,
+   dazu die Regenbogen-Blase „Alle Lieder“), am Rand Trommel, Xylophon und Glocke. Die Figur trägt Kopfhörer.
+   Ablauf: Blase antippen -> Figur holt sie (über dem Kopf) -> Brunnen antippen -> Figur wirft sie hinein, Noten sprudeln, Lied startet, Figur tanzt.
+   Alle Knöpfe sind 3D-Tasten. M3D.init(el, onAct, d) baut die Bühne; onAct(act, data) meldet Tipps an app.js. */
+(function () {
+'use strict';
+const K = window.K3D; if (!K) return;
+let T = null;
+const M3D = window.M3D = {};
+
+/* ---------- kleine Helfer (wie im Menü) ---------- */
+const shade = (hex, l) => { const c = new T.Color(hex); c.offsetHSL(0, 0, l); return c.getHex(); };
+const hx = c => (typeof c === 'string' ? parseInt(c.slice(1), 16) : c);
+const OUT = {};
+function outline(w) {
+  const k = w.toFixed(4); if (OUT[k]) return OUT[k];
+  const m = new T.MeshBasicMaterial({ color: 0x4a3a5c, side: T.BackSide });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);\n mvPosition.xyz += normalize(normalMatrix * normal) * ${k};\n gl_Position = projectionMatrix * mvPosition;`); };
+  return (OUT[k] = m);
+}
+function mesh(g, col, o) {
+  o = o || {}; const m = new T.Mesh(g, typeof col === 'object' ? col : K.mat(col, o)); m.castShadow = o.cast !== false;
+  if (o.line !== false) { const l = new T.Mesh(g, outline(o.lw || 0.02)); l.castShadow = false; l.raycast = () => {}; m.add(l); }
+  return m;
+}
+const at = (m, x, y, z) => { m.position.set(x, y, z || 0); return m; };
+const grp = (...a) => { const g = new T.Group(); a.forEach(x => x && g.add(x)); return g; };
+const SPH = {}; const sph = n => SPH[n] || (SPH[n] = new T.SphereGeometry(1, n, Math.max(6, n * 0.66 | 0)));
+const ball = (r, col, o) => { const m = mesh(sph((o && o.seg) || 16), col, o); m.scale.setScalar(r); return m; };
+const ell = (x, y, z, col, o) => { const m = mesh(sph((o && o.seg) || 16), col, o); m.scale.set(x, y, z); return m; };
+const cyl = (r1, r2, h, col, o) => mesh(new T.CylinderGeometry(r1, r2, h, (o && o.seg) || 20), col, o);
+const box = (w, h, d, col, o) => mesh(new T.BoxGeometry(w, h, d), col, o);
+const cone = (r, h, col, o) => mesh(new T.ConeGeometry(r, h, (o && o.seg) || 16), col, o);
+const tor = (r, t, col, arc, o) => mesh(new T.TorusGeometry(r, t, 10, 32, arc || Math.PI * 2), col, o);
+const lam = (c, o) => new T.MeshLambertMaterial(Object.assign({ color: c, flatShading: true }, o || {}));
+const noHit = m => { m.traverse(x => { x.raycast = () => {}; }); return m; };
+
+function rr(w, h, r) {
+  const s = new T.Shape(), x = -w / 2, y = -h / 2; r = Math.min(r, w / 2, h / 2);
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s;
+}
+const SLABS = {};
+function slab(w, h, d, r) {
+  const key = [w, h, d, r].map(v => v.toFixed(3)).join('|'); if (SLABS[key]) return SLABS[key];
+  const b = Math.min(d * 0.45, r * 0.6, 0.08);
+  const g = new T.ExtrudeGeometry(rr(w - 2 * b, h - 2 * b, Math.max(0.001, r - b)), { depth: Math.max(0.001, d - 2 * b), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 8 });
+  g.translate(0, 0, -(d - 2 * b) / 2); g.computeVertexNormals();
+  return (SLABS[key] = g);
+}
+function starShape(R, r) { const s = new T.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + Math.PI / 2, q = i % 2 ? r : R; i ? s.lineTo(Math.cos(a) * q, Math.sin(a) * q) : s.moveTo(Math.cos(a) * q, Math.sin(a) * q); } return s; }
+function heartShape(s) { const h = new T.Shape(); h.moveTo(0, -s); h.bezierCurveTo(s * 1.4, -s * 0.1, s * 0.9, s * 1.1, 0, s * 0.45); h.bezierCurveTo(-s * 0.9, s * 1.1, -s * 1.4, -s * 0.1, 0, -s); return h; }
+const extr = (shape, d) => { const g = new T.ExtrudeGeometry(shape, { depth: d, bevelEnabled: true, bevelThickness: d * 0.3, bevelSize: d * 0.25, bevelSegments: 2 }); g.center(); return g; };
+
+/* ---------- Schrift auf Tasten ---------- */
+const FONT = 'system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif';
+const EMO = '"Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji", sans-serif';
+function fit(g, txt, size, max, weight) { let s = size; g.font = `${weight || 800} ${s}px ${FONT}`; while (s > 10 && g.measureText(txt).width > max) { s -= 2; g.font = `${weight || 800} ${s}px ${FONT}`; } return s; }
+function labelCanvas(cw, ch, o) {
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d');
+  const gl = g.createLinearGradient(0, 0, 0, ch * 0.5); gl.addColorStop(0, 'rgba(255,255,255,0.38)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gl; const rad = Math.min(cw, ch) * 0.3; g.beginPath(); g.roundRect ? g.roundRect(ch * 0.08, ch * 0.06, cw - ch * 0.16, ch * 0.42, rad) : g.rect(ch * 0.08, ch * 0.06, cw - ch * 0.16, ch * 0.42); g.fill();
+  const col = o.ink || '#ffffff', stroke = o.stroke === undefined ? 'rgba(60,30,80,0.55)' : o.stroke;
+  let x0 = cw / 2, maxW = cw * 0.9;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  if (o.icon) {
+    const is = Math.min(ch * 0.62, cw * 0.3); g.font = `${is}px ${EMO}`;
+    const iw = g.measureText(o.icon).width, tw = o.text ? Math.min(cw * 0.66, (() => { g.font = `800 ${ch * 0.42}px ${FONT}`; return g.measureText(o.text).width; })()) : 0;
+    const total = iw + (o.text ? ch * 0.12 + tw : 0), left = (cw - total) / 2;
+    g.font = `${is}px ${EMO}`; g.fillText(o.icon, left + iw / 2, ch * 0.53);
+    x0 = left + iw + ch * 0.12 + tw / 2; maxW = Math.max(40, cw - (left + iw + ch * 0.12) - ch * 0.08);
+    if (!o.text) return c;
+  }
+  const ty = o.sub ? ch * 0.38 : ch * 0.53;
+  const s = fit(g, o.text || '', o.size || ch * (o.sub ? 0.36 : 0.44), maxW);
+  if (stroke) { g.lineWidth = s * 0.22; g.strokeStyle = stroke; g.strokeText(o.text || '', x0, ty); }
+  g.fillStyle = col; g.fillText(o.text || '', x0, ty);
+  if (o.sub) {
+    const ss = fit(g, o.sub, ch * 0.24, maxW, 700), sy = ch * 0.74;
+    if (stroke) { g.lineWidth = ss * 0.22; g.strokeStyle = stroke; g.strokeText(o.sub, x0, sy); }
+    g.fillStyle = col; g.fillText(o.sub, x0, sy);
+  }
+  return c;
+}
+function tex(c) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
+
+/* ---------- 3D-Taste (Sockel + Kappe, sinkt beim Drücken ein) ---------- */
+function button(o) {
+  const w = o.w, h = o.h, d = o.d || Math.min(w, h) * 0.28, r = o.r == null ? Math.min(w, h) * 0.3 : o.r, lw = o.lw || Math.min(w, h) * 0.03;
+  const G = new T.Group(); G.userData = { act: o.act, data: o.data || {}, btn: true, free: !!o.free };
+  const base = mesh(slab(w * 1.02, h * 1.04, d * 0.7, r), shade(hx(o.color), -0.2), { lw, cast: false }); base.position.z = -d * 0.45; G.add(base);
+  const cap = new T.Group(); G.add(cap);
+  const body = mesh(slab(w, h, d, r), hx(o.color), { lw, cast: false }); cap.add(body);
+  const cw = 512, ch = Math.max(64, Math.round(cw * h / w));
+  const face = new T.Mesh(new T.PlaneGeometry(w * 0.96, h * 0.94), new T.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+  face.position.z = d / 2 + 0.004; face.renderOrder = 2; cap.add(face);
+  G.set = p => { Object.assign(o, p || {}); if (face.material.map) face.material.map.dispose(); face.material.map = tex(labelCanvas(cw, ch, o)); face.material.needsUpdate = true;
+    if (p && p.color !== undefined) { body.material = K.mat(hx(o.color)); base.material = K.mat(shade(hx(o.color), -0.2)); } };
+  G.set();
+  G.press = () => { G.pressT = 0.22; };
+  G.tick = dt => { if (G.pressT > 0) { G.pressT = Math.max(0, G.pressT - dt); const k = G.pressT / 0.22; cap.position.z = -d * 0.42 * Math.sin(k * Math.PI); } };
+  G.traverse(x => { if (x.isMesh) x.castShadow = false; });
+  return G;
+}
+M3D.button = button;
+
+/* ---------- Sprechblase ---------- */
+function speech() {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 220;
+  const sp = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false })); sp.renderOrder = 5;
+  sp.say = txt => {
+    const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+    g.font = `800 40px ${FONT}`; const words = String(txt).split(' '), lines = []; let line = '';
+    words.forEach(w => { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > 560 && line) { lines.push(line); line = w; } else line = t; }); if (line) lines.push(line);
+    const L = lines.slice(0, 3), bw = Math.min(620, Math.max(...L.map(l => g.measureText(l).width)) + 64), bh = L.length * 48 + 40, x = (c.width - bw) / 2, y = 6;
+    g.fillStyle = '#fff'; g.strokeStyle = '#4a3a5c'; g.lineWidth = 6; g.beginPath(); g.roundRect ? g.roundRect(x, y, bw, bh, 34) : g.rect(x, y, bw, bh);
+    g.moveTo(c.width / 2 - 26, y + bh); g.lineTo(c.width / 2 - 34, y + bh + 40); g.lineTo(c.width / 2 + 10, y + bh); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.fillRect(c.width / 2 - 26, y + bh - 6, 34, 9);
+    g.fillStyle = '#4a3a5c'; g.textAlign = 'center'; g.textBaseline = 'middle'; L.forEach((l, i) => g.fillText(l, c.width / 2, y + 44 + i * 48));
+    if (sp.material.map) sp.material.map.dispose(); sp.material.map = tex(c); sp.material.needsUpdate = true; sp.pop = 0.3;
+  };
+  sp.scale.set(2.9, 1.0, 1); return sp;
+}
+
+/* ---------- Bühne, Zeit ---------- */
+const ST = M3D.st = { tw: [], ticks: [], btns: [], bub: {}, busy: false, carry: null, dance: null, kick: 0, beatN: 0, level: 0, playCol: null, night: 0, sleeping: false };
+function tween(d, f, done) { const x = { t: 0, d: Math.max(0.0001, d), f, done }; ST.tw.push(x); if (d <= 0) f(1); return x; }
+const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+let SKY = null, SKYC = null;
+const DAY = ['#c3ec84', '#f4fde6'], NIGHT = ['#0f1640', '#2e2a66'];
+function paintSky(top, bot) {
+  const g = SKYC.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, top); gr.addColorStop(0.75, bot); gr.addColorStop(1, bot);
+  g.fillStyle = gr; g.fillRect(0, 0, 2, 256); SKY.needsUpdate = true; if (ST.scene && ST.scene.fog) ST.scene.fog.color.set(bot);
+}
+
+/* ---------- Insel ---------- */
+const FOUNT = [0, -2.0], HOME = [-2.0, 0.9], DANCE = [1.8, -0.55];
+function cloud(s) {
+  const m = lam(0xffffff, { emissive: 0x8090a8 }), c = new T.Group();
+  [[0, 0, 0.6], [0.62, 0.08, 0.46], [-0.62, -0.04, 0.5], [0.22, 0.32, 0.46], [-0.25, 0.25, 0.4]].forEach(b => { const x = new T.Mesh(new T.IcosahedronGeometry(b[2], 1), m); x.position.set(b[0], b[1], 0); c.add(x); });
+  c.scale.setScalar(s || 1); return c;
+}
+function island(scene) {
+  const top = new T.Mesh(new T.CylinderGeometry(7.6, 7.3, 0.5, 48), lam(0x8edc6a, { flatShading: false })); top.position.y = -0.25; top.receiveShadow = true; scene.add(top);
+  const edge = new T.Mesh(new T.CylinderGeometry(7.32, 7.0, 0.35, 48), lam(0x6cbf52)); edge.position.y = -0.6; scene.add(edge);
+  const rock = new T.Mesh(new T.ConeGeometry(7.0, 4.2, 14, 2), lam(0xb08060)); rock.rotation.x = Math.PI; rock.position.y = -2.85; scene.add(rock);
+  const rock2 = new T.Mesh(new T.ConeGeometry(3.2, 2.4, 9), lam(0x9a6c50)); rock2.rotation.x = Math.PI; rock2.position.set(-2.5, -5.2, 0.5); scene.add(rock2);
+  const rnd = (() => { let s = 11; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const put = (name, x, z, s) => { const m = K.model(name, { s }); m.position.set(x, 0, z); m.rotation.y = rnd() * 6; scene.add(m); return m; };
+  [['tree_oak', -6.4, -2.4, 2.6], ['tree_default', -5.4, -4.6, 2.8], ['tree_fat', 6.3, -2.6, 2.6], ['tree_oak', 5.2, -4.7, 2.9], ['tree_default', -0.9, -6.0, 2.3], ['tree_fat', 2.6, -6.0, 2.2], ['tree_pineRoundA', 6.8, 0.4, 2.2]].forEach(a => put(...a));
+  [['plant_bushDetailed', -6.7, 0.9, 1.5], ['plant_bush', 3.6, -4.2, 1.4], ['mushroom_redGroup', -6.3, 2.6, 1.6], ['rock_smallA', 6.5, 2.6, 1.6], ['plant_bushSmall', -1.8, -4.6, 1.3], ['plant_bushLarge', 1.2, -4.9, 1.3]].forEach(a => put(...a));
+  const FL = ['flower_redA', 'flower_yellowA', 'flower_purpleA', 'flower_redB', 'flower_yellowB', 'pf-flowers'];
+  for (let i = 0; i < 24; i++) { const a = rnd() * Math.PI * 2, r = 5.6 + rnd() * 1.5; const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.85; if (z > 3.4) continue; const m = put(FL[i % FL.length], x, z, 1.3 + rnd() * 0.6); m.traverse(o => { o.castShadow = false; }); }
+  const far = [];
+  [[-17, 1.5, -22, 1.6], [19, 3.5, -26, 1.9], [-9, 5.5, -34, 1.2], [12, -1.5, -18, 1.0]].forEach(([x, y, z, s]) => {
+    const g = grp(); g.add(new T.Mesh(new T.CylinderGeometry(2.2, 2.0, 0.4, 16), lam(0x8edc6a))); const r = new T.Mesh(new T.ConeGeometry(2.0, 2.4, 8), lam(0xb08060)); r.rotation.x = Math.PI; r.position.y = -1.4; g.add(r);
+    const tr = K.model(x < 0 ? 'tree_oak' : 'tree_default', { s: 2.4 }); tr.position.y = 0.2; g.add(tr); g.position.set(x, y, z); g.scale.setScalar(s); g.base = y; g.ph = x; scene.add(g); far.push(g);
+  });
+  const clouds = [];
+  [[-9, 6.2, -9, 1.3], [8.5, 6.8, -11, 1.6], [-14, 2.2, -14, 1.8], [15, 1.4, -12, 1.4], [0, 8.2, -20, 2.2], [-4, -3.5, -6, 1.2], [6, -3.2, -5, 1.0]].forEach(([x, y, z, s]) => { const c = cloud(s); c.position.set(x, y, z); c.vx = 0.15 + (s % 0.3); scene.add(c); clouds.push(c); });
+  ST.ticks.push((dt, t) => { far.forEach(g => { g.position.y = g.base + Math.sin(t * 0.5 + g.ph) * 0.3; }); clouds.forEach(c => { c.position.x += c.vx * dt; if (c.position.x > 22) c.position.x = -22; }); });
+  // Sonne (Tag) und Mond, Sterne (Nacht im Schlaflied-Modus)
+  const sun = new T.Mesh(new T.CircleGeometry(1.6, 32), new T.MeshBasicMaterial({ color: 0xfff1a8, fog: false, transparent: true })); sun.position.set(13, 11, -30); scene.add(sun);
+  const halo = new T.Sprite(new T.SpriteMaterial({ map: K.glowTex('rgba(255,245,180,0.9)'), transparent: true, depthWrite: false, fog: false })); halo.scale.setScalar(9); halo.position.copy(sun.position); scene.add(halo);
+  const moon = grp(new T.Mesh(sph(20), new T.MeshBasicMaterial({ color: 0xfff6d0, fog: false, transparent: true, opacity: 0 }))); moon.scale.setScalar(1.1); moon.position.set(-9.5, 6.2, -24); scene.add(moon);
+  const starM = new T.MeshBasicMaterial({ color: 0xfff8c0, fog: false, transparent: true, opacity: 0 }), starG = new T.OctahedronGeometry(0.12, 0), stars = new T.Group();
+  for (let i = 0; i < 70; i++) { const s = new T.Mesh(starG, starM); s.position.set((rnd() - 0.5) * 60, 2.5 + rnd() * 12, -20 - rnd() * 10); s.scale.setScalar(0.6 + rnd() * 1.2); stars.add(s); } scene.add(stars);
+  ST.sky = { sun, halo, moon, starM };
+}
+
+/* ---------- Brunnen ---------- */
+function fountain() {
+  const g = new T.Group(); g.userData = { act: 'brunnen', data: {} };
+  const ST1 = 0xe9dfcf, ST2 = 0xcfc2ad;
+  g.add(at(cyl(1.32, 1.42, 0.5, ST1, { lw: 0.025, seg: 28 }), 0, 0.25, 0));
+  const rim = at(tor(1.3, 0.1, ST2, 0, { lw: 0.02 }), 0, 0.5, 0); rim.rotation.x = Math.PI / 2; g.add(rim);
+  const water = new T.Mesh(new T.CircleGeometry(1.2, 32), lam(0x6fd3f5, { flatShading: false, transparent: true, opacity: 0.9, emissive: 0x1a5a78 })); water.rotation.x = -Math.PI / 2; water.position.y = 0.44; g.add(water); g.water = water;
+  // Wellenringe auf dem Wasser
+  g.rings = [0, 1, 2].map(i => { const r = new T.Mesh(new T.RingGeometry(0.9, 1, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.455; r.ph = i / 3; g.add(r); return r; });
+  g.add(at(cyl(0.17, 0.22, 0.95, ST1, { lw: 0.018 }), 0, 0.85, 0));
+  g.add(at(cyl(0.62, 0.28, 0.22, ST1, { lw: 0.02, seg: 24 }), 0, 1.38, 0));
+  const w2 = new T.Mesh(new T.CircleGeometry(0.56, 24), lam(0x8fe0fa, { flatShading: false, emissive: 0x1a5a78 })); w2.rotation.x = -Math.PI / 2; w2.position.y = 1.495; g.add(w2);
+  // Wasserstrahl: weiche, halb durchsichtige Tropfen; beim Lied in dessen Farbe und höher
+  const jetM = new T.MeshLambertMaterial({ color: 0xbdefff, transparent: true, opacity: 0.75, emissive: 0x3a7a99 });
+  g.jet = [0, 1, 2, 3].map(i => { const m = new T.Mesh(sph(12), jetM); m.scale.set(0.14 - i * 0.02, 0.22, 0.14 - i * 0.02); m.position.y = 1.6 + i * 0.25; m.castShadow = false; g.add(m); return m; }); g.jetM = jetM;
+  // goldene Note über dem Brunnen
+  const note = noteMesh(0xffcf2e, 0.9, { e: 0x664400, ei: 0.35 }); note.position.set(0, 2.75, 0); g.add(note); g.note = note;
+  // Leuchtring (zeigt: hier hinein werfen)
+  const glow = new T.Mesh(new T.TorusGeometry(1.32, 0.07, 8, 40), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); glow.rotation.x = Math.PI / 2; glow.position.y = 0.56; g.add(glow); g.glow = glow;
+  g.position.set(FOUNT[0], 0, FOUNT[1]);
+  return g;
+}
+// Note aus Grundformen: Kopf, Hals, Fähnchen (h = Höhe)
+function noteMesh(col, h, o) {
+  o = Object.assign({ lw: 0.012 * h }, o || {}); const g = new T.Group();
+  const head = at(ell(0.17 * h, 0.13 * h, 0.12 * h, col, o), 0, 0, 0); head.rotation.z = 0.35; g.add(head);
+  g.add(at(box(0.045 * h, 0.62 * h, 0.045 * h, col, o), 0.135 * h, 0.31 * h, 0));
+  const f = at(box(0.22 * h, 0.075 * h, 0.045 * h, col, o), 0.22 * h, 0.55 * h, 0); f.rotation.z = -0.55; g.add(f);
+  return g;
+}
+
+/* ---------- Anhänger in den Blasen ---------- */
+const DECO = {
+  pinguin: () => { const g = grp(at(ell(0.11, 0.15, 0.1, 0x2d2238), 0, 0, 0), at(ell(0.075, 0.11, 0.06, 0xffffff, { line: false }), 0, -0.01, 0.05), at(ball(0.08, 0x2d2238), 0, 0.16, 0));
+    const b = at(cone(0.03, 0.07, 0xff9a2e, { line: false }), 0, 0.15, 0.09); b.rotation.x = Math.PI / 2; g.add(b);
+    [-1, 1].forEach(s => { g.add(at(ball(0.014, 0xffffff, { line: false }), s * 0.03, 0.18, 0.065)); g.add(at(ell(0.035, 0.012, 0.05, 0xff9a2e, { line: false }), s * 0.05, -0.15, 0.02)); }); return g; },
+  wolle: () => { const g = grp(ball(0.13, 0xff9ec4)); [0, 1, 2].forEach(i => { const r = at(tor(0.125, 0.012, 0xffc4dc, 0, { line: false }), 0, 0, 0); r.rotation.set(i * 1.1, i * 0.7, 0); g.add(r); }); return g; },
+  regenbogen: () => { const g = grp(); [0xff6b8a, 0xffe066, 0x74c0fc].forEach((c, i) => g.add(mesh(new T.TorusGeometry(0.15 - i * 0.04, 0.02, 6, 16, Math.PI), c, { lw: 0.008 }))); g.position.y = -0.06; return g; },
+  tropfen: () => { const pts = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI, r = Math.sin(a) * (0.5 + 0.5 * Math.sin(a / 2)) * 0.1; pts.push(new T.Vector2(r, 0.13 - (1 - Math.cos(a)) * 0.13)); }
+    const g = grp(mesh(new T.LatheGeometry(pts, 16), 0x4fc3f7, { e: 0x0a4a70, ei: 0.3, lw: 0.01 })); g.add(at(ell(0.018, 0.035, 0.012, 0xffffff, { line: false }), -0.035, -0.08, 0.075)); return g; },
+  stern: () => mesh(extr(starShape(0.14, 0.065), 0.04), 0xffcf2e, { e: 0x664400, ei: 0.3, lw: 0.01 }),
+  herz: () => mesh(extr(heartShape(0.12), 0.05), 0xff4f8b, { lw: 0.01 }),
+  blume: () => { const g = grp(ball(0.05, 0xffe066)); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.add(at(ball(0.05, 0xff8fc0, { lw: 0.008 }), Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0)); } return g; },
+  wolke: () => { const g = grp(); [[0, 0, 0.08], [0.08, -0.01, 0.06], [-0.08, -0.01, 0.065], [0.03, 0.05, 0.06]].forEach(b => g.add(at(ball(b[2], 0xffffff, { lw: 0.008 }), b[0], b[1], 0))); return g; },
+  sonne: () => { const g = grp(ball(0.08, 0xffcf2e, { e: 0x664400, ei: 0.3 })); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, c = at(cone(0.025, 0.06, 0xffb02e, { line: false, seg: 6 }), Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0); c.rotation.z = a - Math.PI / 2; g.add(c); } return g; },
+  mond: () => { const s = new T.Shape(); s.absarc(0, 0, 0.12, 0.5, Math.PI * 2 - 0.5, false); s.absarc(0.07, 0, 0.09, Math.PI * 2 - 0.9, 0.9, true); return mesh(extr(s, 0.04), 0xfff1a8, { lw: 0.01 }); }
+};
+
+/* ---------- Notenblasen ---------- */
+const BUBM = {};
+function bubbleMat(col) { return BUBM[col] || (BUBM[col] = new T.MeshPhongMaterial({ color: shade(col, 0.18), transparent: true, opacity: 0.34, shininess: 90, specular: 0xffffff, depthWrite: false, emissive: col, emissiveIntensity: 0.3 })); }
+const RIMM = {}; const rimMat = col => RIMM[col] || (RIMM[col] = new T.MeshBasicMaterial({ color: shade(col, 0.3), transparent: true, opacity: 0.9, depthWrite: false }));
+function noteBubble(t, R) {
+  const g = new T.Group(); g.userData = { act: 'blase', data: { id: t.id } };
+  const inner = new T.Group(); g.add(inner); g.inner = inner;
+  const shell = new T.Mesh(sph(24), bubbleMat(hx(t.color))); shell.scale.setScalar(R); shell.renderOrder = 3; inner.add(shell); g.shell = shell;
+  // heller Seifenblasen-Rand, schaut immer zur Kamera (statt dunklem Umriss, der durch die Hülle scheinen würde)
+  const rim = new T.Mesh(new T.RingGeometry(R * 0.94, R * 1.02, 40), rimMat(hx(t.color))); rim.raycast = () => {}; rim.renderOrder = 4; g.add(rim); g.rim = rim;
+  const rim2 = new T.Mesh(new T.RingGeometry(R * 1.02, R * 1.05, 40), new T.MeshBasicMaterial({ color: 0x4a3a5c, transparent: true, opacity: 0.55, depthWrite: false })); rim2.raycast = () => {}; rim2.renderOrder = 4; g.add(rim2); g.rim2 = rim2;
+  const hi = at(ell(R * 0.18, R * 0.11, R * 0.05, 0xffffff, { line: false, t: 0.85 }), -R * 0.45, R * 0.5, R * 0.62); hi.rotation.z = 0.6; inner.add(hi);
+  if (t.id === 'alle') { // Regenbogen-Blase: vier kleine Noten in Regenbogenfarben drehen sich
+    const ring = new T.Group(); [0xff6b8a, 0xffb02e, 0x4fc3f7, 0x3ec46d].forEach((c, i) => { const n = noteMesh(c, 0.5); const a = i / 4 * Math.PI * 2; n.position.set(Math.cos(a) * R * 0.42, -0.12, Math.sin(a) * R * 0.42); ring.add(n); });
+    inner.add(ring); g.spin = ring;
+    [0xff6b8a, 0xffe066, 0x8ce99a, 0x74c0fc].forEach((c, i) => { const b = mesh(new T.TorusGeometry(R * (0.98 - i * 0.05), 0.018, 6, 40), c, { line: false }); b.rotation.x = Math.PI / 2; b.position.y = -0.04 * i; inner.add(b); });
+  } else {
+    const n = noteMesh(hx(t.color), 0.78); n.position.set(-0.09, -0.22, 0.05); inner.add(n); g.note = n;
+    const d = (DECO[t.deco] || DECO.stern)(); d.position.set(R * 0.36, -R * 0.28, R * 0.25); inner.add(d); g.deco = d;
+  }
+  g.R = R; return g;
+}
+// Platz einer Blase: kleiner Sockel am Boden + beschriftete Taste davor
+function bubbleSpot(t, x, z, sub) {
+  const S = new T.Group(); S.position.set(x, 0, z);
+  const col = hx(t.color);
+  S.add(at(cyl(0.5, 0.58, 0.16, shade(col, 0.12), { lw: 0.02, seg: 22 }), 0, 0.08, 0));
+  const ring = at(tor(0.46, 0.035, 0xffffff, 0, { line: false }), 0, 0.165, 0); ring.rotation.x = Math.PI / 2; S.add(ring);
+  const plate = button({ w: t.id === 'alle' ? 1.75 : 1.65, h: 0.56, d: 0.17, color: t.id === 'alle' ? 0xff8a3d : col, text: t.title, sub, act: 'blase', data: { id: t.id }, lw: 0.02 });
+  plate.position.set(0, 0.42, 0.85); plate.rotation.x = -0.42; S.add(plate); S.plate = plate;
+  return S;
+}
+
+/* ---------- Tanzfläche ---------- */
+function danceFloor() {
+  const g = new T.Group(); g.position.set(FOUNT[0], 0, FOUNT[1]); g.tiles = [];
+  const cols = [0xff6b8a, 0xffb02e, 0xffe066, 0x8ce99a, 0x4fc3f7, 0xb07cff];
+  const geo = new T.CylinderGeometry(0.4, 0.42, 0.07, 6);
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2, col = cols[i % cols.length];
+    const m = new T.Mesh(geo, new T.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.05 })); m.position.set(Math.sin(a) * 2.2, 0.035, Math.cos(a) * 2.2); m.rotation.y = a; m.receiveShadow = true;
+    const l = new T.Mesh(geo, outline(0.02)); l.raycast = () => {}; m.add(l); m.raycast = () => {}; g.add(m); g.tiles.push(m); m.flash = 0;
+  }
+  return g;
+}
+
+/* ---------- Instrumente ---------- */
+function drum() {
+  const g = new T.Group(); g.userData = { act: 'trommel', data: {}, free: true };
+  const body = grp(at(cyl(0.55, 0.55, 0.62, 0xe0483e, { lw: 0.02, seg: 24 }), 0, 0, 0));
+  [-0.31, 0.31].forEach(y => { const r = at(tor(0.56, 0.05, 0xffffff, 0, { lw: 0.012 }), 0, y, 0); r.rotation.x = Math.PI / 2; body.add(r); });
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, s = at(box(0.03, 0.62, 0.03, 0xffcf2e, { line: false }), Math.cos(a) * 0.56, 0, Math.sin(a) * 0.56); s.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); body.add(s); }
+  const skin = at(cyl(0.53, 0.53, 0.02, 0xfff3df, { line: false, seg: 24 }), 0, 0.32, 0); body.add(skin); g.skin = skin;
+  body.position.y = 0.36; g.add(body); g.body = body;
+  const sticks = new T.Group(); [-1, 1].forEach(s => { const st = grp(at(cyl(0.025, 0.025, 0.7, 0xc98a4b, { lw: 0.008, seg: 8 }), 0, 0, 0), at(ball(0.055, 0xfff3df, { lw: 0.008 }), 0, 0.35, 0)); st.rotation.set(Math.PI / 2 - 0.25, s * 0.5, 0); st.position.set(s * 0.15, 0.78, 0.05); sticks.add(st); }); g.add(sticks); g.sticks = sticks;
+  g.position.set(-5.0, 0, -0.8); return g;
+}
+const XYC = [0xff5a6e, 0xff9f2e, 0xffd23f, 0x7bd36a, 0x3ec4b0, 0x4fa8f5, 0x8a7cff, 0xd26bff];
+function xylophone() {
+  const g = new T.Group(); g.bars = [];
+  [-0.34, 0.34].forEach(z => g.add(at(box(2.05, 0.1, 0.1, 0xc98a4b, { lw: 0.012 }), 0, 0.42, z)));
+  [[-0.95, -0.34], [0.95, -0.34], [-0.95, 0.34], [0.95, 0.34]].forEach(([x, z]) => g.add(at(box(0.08, 0.42, 0.08, 0xa86d38, { lw: 0.01 }), x, 0.21, z)));
+  XYC.forEach((c, i) => {
+    const L = 0.95 - i * 0.055, b = new T.Group(); b.userData = { act: 'xylo', data: { i }, free: true };
+    b.add(box(0.2, 0.07, L, c, { lw: 0.012, e: c, ei: 0.001 })); b.position.set(-0.84 + i * 0.24, 0.5, 0); g.add(b); g.bars.push(b); b.hit = 0;
+    b.add(at(ball(0.018, 0xdfe5ee, { line: false, seg: 8 }), 0, 0.04, L / 2 - 0.08)); b.add(at(ball(0.018, 0xdfe5ee, { line: false, seg: 8 }), 0, 0.04, -L / 2 + 0.08));
+  });
+  const mallet = grp(at(cyl(0.02, 0.02, 0.6, 0xc98a4b, { lw: 0.006, seg: 8 }), 0, 0, 0), at(ball(0.06, 0xff5a8a, { lw: 0.008 }), 0, 0.3, 0)); mallet.rotation.set(Math.PI / 2, 0, 0.9); mallet.position.set(1.05, 0.52, 0.5); g.add(mallet);
+  g.position.set(4.75, 0, -0.5); g.rotation.y = -0.25; return g;
+}
+function bell() {
+  const g = new T.Group(); g.userData = { act: 'glocke', data: {}, free: true };
+  [-0.55, 0.55].forEach(x => g.add(at(box(0.12, 1.75, 0.12, 0xa86d38, { lw: 0.012 }), x, 0.875, 0)));
+  g.add(at(box(1.35, 0.13, 0.15, 0xc98a4b, { lw: 0.012 }), 0, 1.78, 0));
+  const pts = [[0.02, 0], [0.13, -0.02], [0.17, -0.12], [0.2, -0.3], [0.27, -0.46], [0.36, -0.55], [0.0, -0.55]].map(p => new T.Vector2(p[0], p[1]));
+  const sw = new T.Group(); sw.position.set(0, 1.72, 0); g.add(sw); g.swing = sw;
+  sw.add(at(cyl(0.02, 0.02, 0.12, 0x6a5040, { line: false, seg: 6 }), 0, -0.04, 0));
+  const b = mesh(new T.LatheGeometry(pts, 24), 0xffcf2e, { e: 0x664400, ei: 0.35, lw: 0.015, side: true }); b.position.y = -0.08; sw.add(b);
+  sw.add(at(ball(0.07, 0xb8860b, { lw: 0.008 }), 0, -0.6, 0));
+  g.position.set(-3.3, 0, -3.5); g.rotation.y = 0.35; return g;
+}
+
+/* ---------- Noten-Fontäne (kleine 3D-Noten, wiederverwendet) ---------- */
+const PCOL = [0xff6b8a, 0xffb02e, 0xffe066, 0x7bd36a, 0x4fc3f7, 0xb07cff, 0xff8fc0];
+let NOTES = [];
+function notePool(scene) {
+  for (let i = 0; i < 30; i++) { const n = noHit(noteMesh(PCOL[i % PCOL.length], 0.55, { line: false })); n.visible = false; n.v = new T.Vector3(); n.life = 0; scene.add(n); n.traverse(x => { x.castShadow = false; }); NOTES.push(n); }
+  ST.ticks.push(dt => NOTES.forEach(n => {
+    if (n.life <= 0) return; n.life -= dt; n.v.y -= 3.2 * dt; n.position.addScaledVector(n.v, dt); n.rotation.y += dt * 3; n.rotation.z = Math.sin(n.life * 6) * 0.3;
+    const s = Math.min(1, n.life * 2.5) * n.s0; n.scale.setScalar(Math.max(0.01, s)); if (n.life <= 0 || n.position.y < 0.3) { n.visible = false; n.life = 0; }
+  }));
+}
+// count Noten aus dem Brunnen sprudeln lassen (col = Liedfarbe oder bunt)
+function burst(count, col, power) {
+  let k = 0; const p = power || 1;
+  for (const n of NOTES) {
+    if (k >= count) break; if (n.life > 0) continue; k++;
+    n.position.set(FOUNT[0] + (Math.random() - 0.5) * 0.3, 1.9, FOUNT[1] + (Math.random() - 0.5) * 0.3);
+    const a = Math.random() * Math.PI * 2, sp = (0.7 + Math.random() * 1.4) * p; n.v.set(Math.cos(a) * sp, (3.6 + Math.random() * 1.8) * p, Math.sin(a) * sp * 0.8 + 0.25);
+    n.life = 1.5 + Math.random() * 0.6; n.s0 = 0.75 + Math.random() * 0.5; n.visible = true;
+    const c = col != null && Math.random() < 0.6 ? col : PCOL[(Math.random() * PCOL.length) | 0];
+    n.traverse(x => { if (x.isMesh) x.material = K.mat(c); });
+  }
+}
+M3D.burst = burst;
+
+/* ---------- Figur ---------- */
+let FIG = null, FIGHOLD = null, DANCER = null, ZZZ = null;
+function setFigure(cid, wear, phones) {
+  if (FIG) { DANCER.remove(FIG); FIG.traverse(x => { if (x.geometry && x.geometry.type !== 'SphereGeometry') x.geometry.dispose(); }); }
+  const w = Object.assign({}, wear || {}); if (phones) w.hat = 'phones';
+  FIG = K.char(cid || 'alpaka', w); FIG.scale.setScalar(2.35); DANCER.add(FIG); FIG.mode = 'idle'; FIG.modeT = 0; FIG.rotation.y = -0.9;
+  FIG.traverse(o => { if (o.isMesh) o.userData.fig = true; });
+}
+M3D.figure = (cid, wear, phones) => setFigure(cid, wear, phones);
+M3D.pose = (mode, dur) => { if (!FIG) return; FIG.mode = mode; FIG.modeT = dur || 0; };
+M3D.say = (txt, figMode) => { ST.say.visible = !!txt; if (txt) ST.say.say(txt); if (figMode) M3D.pose(figMode, 1.6); };
+function face(x, z) { const dx = x - FIGHOLD.position.x, dz = z - FIGHOLD.position.z; if (Math.abs(dx) + Math.abs(dz) > 0.01) FIG.rotation.y = Math.atan2(-dz, dx); }
+// Figur läuft zu (x, z); done() danach
+function walk(x, z, done) {
+  const from = FIGHOLD.position.clone(), to = new T.Vector3(x, 0, z), d = from.distanceTo(to);
+  if (d < 0.05) { if (done) done(); return; }
+  face(x, z); FIG.mode = 'run'; FIG.modeT = 99; ST.walking = true;
+  tween(Math.max(0.35, d / 4.2), k => { FIGHOLD.position.lerpVectors(from, to, ease(k)); }, () => { ST.walking = false; FIG.mode = 'idle'; FIG.modeT = 0; if (done) done(); });
+}
+M3D.walk = walk;
+
+/* ---------- Kamera, HUD ---------- */
+const HUD_D = 1 / Math.tan(19 * Math.PI / 180);
+let AW = 1.7;
+function layoutCam() {
+  const need = 6.2, d0 = ST.camPos.distanceTo(ST.camLook), half = Math.tan(19 * Math.PI / 180) * d0 * AW;
+  const k = half < need ? need / half : 1, dir = ST.camPos.clone().sub(ST.camLook);
+  ST.cam.position.copy(ST.camLook).add(dir.multiplyScalar(k)); ST.cam.lookAt(ST.camLook);
+}
+const reg = b => { ST.btns.push(b); return b; };
+
+/* ---------- Aufbau ----------
+   d = { tracks: [{ id, title, color, deco, sec }], color (Fachfarbe), all: { title, sub } } */
+M3D.init = (el, onAct, d) => {
+  T = K.T; ST.onAct = onAct; ST.el = el;
+  const scene = ST.scene = new T.Scene();
+  SKYC = document.createElement('canvas'); SKYC.width = 2; SKYC.height = 256; SKY = tex(SKYC); scene.background = SKY; scene.fog = new T.Fog(DAY[1], 26, 60);
+  paintSky(DAY[0], DAY[1]);
+  ST.lt = K.lights(scene, { size: 8.5, map: 1024, sx: 5, sz: 7 });
+  const cam = ST.cam = new T.PerspectiveCamera(38, 1.7, 0.1, 140); scene.add(cam);
+  ST.camPos = new T.Vector3(0, 7.7, 10.6); ST.camLook = new T.Vector3(0, 0.7, -0.5);
+  island(scene);
+  // Brunnen, Tanzfläche, Instrumente
+  const F = ST.fount = fountain(); scene.add(F); reg(F);
+  const DF = ST.floor = danceFloor(); scene.add(DF);
+  const dr = ST.drum = drum(), xy = ST.xylo = xylophone(), bl = ST.bell = bell(); scene.add(dr, xy, bl); reg(dr); reg(bl); xy.bars.forEach(reg);
+  notePool(scene);
+  // Blasen: Bogen vorn, Regenbogen-Blase in der Mitte
+  const list = d.tracks.slice(); const mid = Math.floor((list.length + 1) / 2); list.splice(mid, 0, { id: 'alle', title: d.all.title, color: '#ff8a3d', deco: '' });
+  const n = list.length, span = Math.min(9.4, 2.35 * (n - 1));
+  list.forEach((t, i) => {
+    const x = n === 1 ? 0 : -span / 2 + span * i / (n - 1), q = span ? x / (span / 2) : 0, z = 3.0 - q * q * 1.15;
+    const spot = bubbleSpot(t, x, z, t.id === 'alle' ? d.all.sub : t.sub); scene.add(spot); reg(spot.plate);
+    const b = noteBubble(t, t.id === 'alle' ? 0.74 : 0.62); b.home = new T.Vector3(x, 1.4, z); b.position.copy(b.home); b.ph = i * 1.3; b.state = 'home'; b.spot = spot; b.track = t;
+    scene.add(b); reg(b); ST.bub[t.id] = b;
+  });
+  // Figur
+  FIGHOLD = new T.Group(); FIGHOLD.position.set(HOME[0], 0, HOME[1]); scene.add(FIGHOLD);
+  DANCER = new T.Group(); FIGHOLD.add(DANCER);
+  const sp = ST.say = speech(); sp.position.set(0.35, 3.75, 0); FIGHOLD.add(sp); sp.visible = false;
+  ZZZ = new T.Group(); ZZZ.position.set(0.3, 2.4, 0); FIGHOLD.add(ZZZ); ZZZ.visible = false;
+  [0, 1, 2].forEach(i => { const s = new T.Shape(); s.moveTo(-0.1, 0.1); s.lineTo(0.1, 0.1); s.lineTo(-0.06, -0.07); s.lineTo(0.1, -0.07); s.lineTo(0.1, -0.1); s.lineTo(-0.1, -0.1); s.lineTo(0.06, 0.07); s.lineTo(-0.1, 0.07); s.closePath();
+    const z = noHit(mesh(new T.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false }), 0xb8c4ff, { lw: 0.01 })); z.ph = i / 3; ZZZ.add(z); });
+  // Kopfzeile (hängt an der Kamera)
+  const hud = new T.Group(); hud.position.z = -HUD_D; cam.add(hud); ST.hud = hud;
+  const back = reg(button({ w: 0.5, h: 0.19, d: 0.06, color: d.color, icon: '◀', text: 'Menü', act: 'menu', lw: 0.006, free: true }));
+  const par = reg(button({ w: 0.2, h: 0.2, d: 0.06, color: 0x8e86b0, icon: '⚙️', act: 'eltern', lw: 0.006, free: true }));
+  const now = button({ w: 1.15, h: 0.2, d: 0.06, color: 0xffffff, ink: '#4a3a5c', stroke: false, text: '', act: 'none', lw: 0.006 });
+  const stop = reg(button({ w: 0.46, h: 0.2, d: 0.06, color: 0xff6b5a, icon: '⏹', text: 'Stopp', act: 'stop', lw: 0.006, free: true }));
+  const skip = reg(button({ w: 0.5, h: 0.2, d: 0.06, color: 0x4fa8f5, icon: '⏭', text: 'Weiter', act: 'skip', lw: 0.006, free: true }));
+  [back, par, now, stop, skip].forEach(b => hud.add(b)); now.visible = stop.visible = skip.visible = false;
+  Object.assign(ST, { hBack: back, hPar: par, hNow: now, hStop: stop, hSkip: skip });
+  ST.layout = aw => {
+    back.position.set(-aw + 0.33, 0.84, 0); back.rotation.set(-0.15, 0.15, 0);
+    par.position.set(aw - 0.16, 0.84, 0); par.rotation.set(-0.1, -0.12, 0);
+    const x0 = aw < 1.6 ? -0.42 : -0.25; // laufendes Lied, daneben Stopp und Weiter
+    now.position.set(x0, 0.84, 0); now.rotation.set(-0.12, 0, 0);
+    stop.position.set(x0 + 0.84, 0.84, 0); stop.rotation.set(-0.12, -0.05, 0);
+    skip.position.set(x0 + 1.36, 0.84, 0); skip.rotation.set(-0.12, -0.08, 0);
+  };
+  K.live(el, {
+    scene, camera: cam,
+    resize: (w, h) => { AW = w / h; cam.aspect = AW; layoutCam(); ST.layout(AW); },
+    update: (dt, t) => {
+      for (let i = ST.tw.length - 1; i >= 0; i--) { const x = ST.tw[i]; x.t += dt; const k = Math.min(1, x.t / x.d); x.f(k); if (k >= 1) { ST.tw.splice(i, 1); if (x.done) x.done(); } }
+      ST.ticks.forEach(f => f(dt, t));
+      ST.btns.forEach(b => b.tick && b.tick(dt, t));
+      if (sp.pop > 0) { sp.pop = Math.max(0, sp.pop - dt); const s = 1 - sp.pop / 0.3 * 0.25; sp.scale.set(2.9 * s, 1.0 * s, 1); }
+    }
+  });
+  layoutCam();
+  el.addEventListener('pointerdown', down);
+  ST.ticks.push(animate);
+  return true;
+};
+
+/* ---------- laufende Bewegung ---------- */
+function animate(dt, t) {
+  ST.kick = Math.max(0, ST.kick - dt * 3.5);
+  const playing = !!ST.playCol, F = ST.fount;
+  // Blasen schweben und wippen; getragene Blase über dem Kopf
+  Object.values(ST.bub).forEach(b => {
+    if (b.state === 'home') { b.position.y = b.home.y + Math.sin(t * 1.5 + b.ph) * 0.1; b.inner.rotation.y = Math.sin(t * 0.7 + b.ph) * 0.5; }
+    if (b.state === 'carry') { b.position.set(FIGHOLD.position.x, 2.75 + Math.sin(t * 5) * 0.05 + DANCER.position.y, FIGHOLD.position.z); b.inner.rotation.y += dt * 1.5; }
+    if (b.spin) b.spin.rotation.y += dt * 1.2;
+    if (b.deco) b.deco.rotation.y = Math.sin(t * 2 + b.ph) * 0.6;
+    if (b.state === 'home' && playing) b.inner.scale.setScalar(1 + ST.kick * 0.06);
+    b.rim.quaternion.copy(ST.cam.quaternion); b.rim2.quaternion.copy(ST.cam.quaternion);
+  });
+  // Brunnen: Wasserstrahl, Ringe, goldene Note, Leuchtring
+  const jh = playing ? 1 + ST.level * 0.8 + ST.kick * 0.5 : 0.55;
+  F.jet.forEach((m, i) => { m.position.y = 1.55 + i * 0.22 * jh + Math.sin(t * 6 + i) * 0.04; m.scale.y = 0.18 + 0.08 * jh; });
+  F.rings.forEach(r => { const p = (t * (playing ? 0.7 : 0.35) + r.ph) % 1; r.scale.setScalar(0.25 + p * 0.85); r.material.opacity = (1 - p) * (playing ? 0.55 : 0.3); });
+  F.note.rotation.y = t * (playing ? 2.2 : 0.8); F.note.position.y = 2.75 + Math.sin(t * 2) * 0.08 + ST.kick * 0.25; F.note.scale.setScalar(1 + ST.kick * 0.15);
+  F.glow.material.opacity = ST.carry && !ST.busy ? 0.45 + Math.sin(t * 6) * 0.35 : Math.max(0, F.glow.material.opacity - dt * 2);
+  // Tanzfläche: im Takt laufende Lichter, sonst sanftes Glimmen
+  ST.floor.tiles.forEach((m, i) => {
+    m.flash = Math.max(0, m.flash - dt * 2.8);
+    const base = playing ? 0.12 + ST.level * 0.35 : 0.04 + Math.max(0, Math.sin(t * 1.2 + i * 0.52)) * 0.06;
+    m.material.emissiveIntensity = base + m.flash * 0.9; m.position.y = 0.035 + m.flash * 0.05;
+  });
+  // Instrumente zurückfedern
+  const D = ST.drum; if (D.hit > 0) { D.hit = Math.max(0, D.hit - dt * 4); D.body.scale.set(1 + D.hit * 0.08, 1 - D.hit * 0.1, 1 + D.hit * 0.08); D.sticks.position.y = Math.sin(D.hit * Math.PI) * 0.25; }
+  ST.xylo.bars.forEach(b => { if (b.hit > 0) { b.hit = Math.max(0, b.hit - dt * 3); b.position.y = 0.5 - Math.sin(b.hit * Math.PI) * 0.05; b.children[0].material.emissiveIntensity = b.hit * 0.8; } });
+  const B = ST.bell; if (B.hit > 0) { B.hit = Math.max(0, B.hit - dt * 0.6); B.swing.rotation.z = Math.sin(t * 9) * 0.5 * B.hit; }
+  // Figur: Tanz, Schlaf, normal
+  if (!FIG) return;
+  if (FIG.modeT > 0 && !ST.walking) { FIG.modeT -= dt; if (FIG.modeT <= 0) FIG.mode = 'idle'; }
+  DANCER.position.set(0, 0, 0); DANCER.rotation.set(0, DANCER.rotation.y, 0);
+  ZZZ.visible = ST.sleeping;
+  if (ST.sleeping) {
+    FIG.pose(t * 0.4, 'idle'); DANCER.rotation.y = 0; DANCER.rotation.z = -0.12; FIG.H.rotation.z = -0.35;
+    if (FIG.eyeM) FIG.eyeM.forEach(e => { e.scale.y = e.scale.x * 0.12; });
+    ZZZ.children.forEach(z => { const p = (t * 0.35 + z.ph) % 1; z.position.set(0.2 + p * 0.5, p * 1.1, 0); z.scale.setScalar(0.6 + p); z.rotation.z = Math.sin(t + z.ph * 6) * 0.3; });
+    return;
+  }
+  const dn = ST.dance && !ST.walking ? ST.dance : null;
+  if (!dn) { DANCER.rotation.y = 0; FIG.pose(t, FIG.mode); return; }
+  const kk = ST.kick, lv = ST.level;
+  if (dn === 'huepf') { FIG.pose(t, 'cheer'); DANCER.position.y = kk * 0.35; }
+  else if (dn === 'dreh') { FIG.pose(t * 0.8, 'run'); DANCER.rotation.y += dt * (3 + lv * 3); DANCER.position.y = kk * 0.2; }
+  else if (dn === 'wackel') { FIG.pose(t, 'idle'); DANCER.rotation.y = 0; DANCER.rotation.x = Math.sin(t * 6) * 0.22; DANCER.rotation.z = Math.sin(t * 3) * 0.12; DANCER.position.y = Math.abs(Math.sin(t * 6)) * 0.12 + kk * 0.15; }
+  else if (dn === 'pingu') { FIG.pose(t * 0.6, 'run'); DANCER.rotation.y = 0; DANCER.rotation.x = Math.sin(t * 7) * 0.28; DANCER.position.y = Math.abs(Math.sin(t * 7)) * 0.06 + kk * 0.1; }
+  else { FIG.pose(t, 'wave'); DANCER.rotation.y = Math.sin(t * 2) * 0.5; DANCER.position.y = kk * 0.25; }
+}
+
+/* ---------- Tippen ---------- */
+function isShown(o) { while (o) { if (!o.visible) return false; if (o === ST.scene) return true; o = o.parent; } return false; }
+function down(ev) {
+  const objs = ST.btns.filter(b => isShown(b) && (!ST.busy || b.userData.free));
+  if (FIG && !ST.busy) objs.push(FIG);
+  const hit = K.pick(ev, ST.cam, objs); if (!hit) return;
+  let o = hit.object; while (o && o !== FIG && !(o.userData && o.userData.act)) o = o.parent;
+  if (!o) return;
+  if (o === FIG) { ST.onAct('figure', {}); return; }
+  if (o.userData.act === 'none') return;
+  if (o.press) o.press();
+  ST.onAct(o.userData.act, o.userData.data || {});
+}
+
+/* ---------- Abläufe für app.js ---------- */
+// Blase holen: Figur läuft hin, Blase steigt über den Kopf. Trägt sie schon eine, schwebt die alte zurück.
+M3D.pick = (id, done) => {
+  const b = ST.bub[id]; if (!b || ST.busy) return;
+  ST.busy = true; ST.dance = null;
+  if (ST.carry && ST.carry !== b) floatHome(ST.carry);
+  const sx = b.home.x + (b.home.x > FIGHOLD.position.x ? -0.95 : 0.95), sz = b.home.z - 0.55;
+  walk(sx, sz, () => {
+    face(b.home.x, b.home.z); M3D.pose('cheer', 0.8);
+    const from = b.position.clone(); b.state = 'lift';
+    tween(0.45, k => { const e = ease(k); b.position.set(from.x + (FIGHOLD.position.x - from.x) * e, from.y + (2.75 - from.y) * e + Math.sin(k * Math.PI) * 0.5, from.z + (FIGHOLD.position.z - from.z) * e); b.scale.setScalar(1 - 0.25 * e); },
+      () => { b.state = 'carry'; ST.carry = b; ST.busy = false; if (done) done(); });
+  });
+};
+function floatHome(b, fromFountain) {
+  b.state = 'fly'; b.visible = true; const from = fromFountain ? new T.Vector3(FOUNT[0], 2.2, FOUNT[1]) : b.position.clone(), s0 = fromFountain ? 0.2 : b.scale.x;
+  if (ST.carry === b) ST.carry = null;
+  tween(1.1, k => { const e = ease(k); b.position.lerpVectors(from, b.home, e); b.position.y += Math.sin(k * Math.PI) * 1.2; b.scale.setScalar(s0 + (1 - s0) * e); }, () => { b.state = 'home'; b.scale.setScalar(1); });
+}
+M3D.floatHome = id => { const b = ST.bub[id]; if (b && b.state !== 'home') floatHome(b, b.state === 'gone'); };
+// alle Blasen zurück an ihren Platz (z. B. beim Einschlafen)
+M3D.allHome = () => Object.values(ST.bub).forEach(b => { if (b.state === 'carry' || b.state === 'gone') floatHome(b, b.state === 'gone'); });
+// getragene Blase in den Brunnen werfen: Figur läuft hin, wirft, Blase platzt, Noten sprudeln; done(id)
+M3D.throwIn = done => {
+  const b = ST.carry; if (!b || ST.busy) return;
+  ST.busy = true; ST.dance = null;
+  const a = Math.atan2(FIGHOLD.position.x - FOUNT[0], FIGHOLD.position.z - FOUNT[1]);
+  walk(FOUNT[0] + Math.sin(a) * 1.85, FOUNT[1] + Math.cos(a) * 1.85, () => {
+    face(FOUNT[0], FOUNT[1]); M3D.pose('cheer', 1.0);
+    ST.carry = null; b.state = 'throw'; const from = b.position.clone(), to = new T.Vector3(FOUNT[0], 1.75, FOUNT[1]);
+    tween(0.6, k => { b.position.lerpVectors(from, to, k); b.position.y += Math.sin(k * Math.PI) * 1.4; b.inner.rotation.y += 0.2; },
+      () => {
+        const col = b.track.id === 'alle' ? null : hx(b.track.color);
+        tween(0.25, k => { b.scale.setScalar(0.75 + k * 0.9); b.shell.material.opacity = 0.3 * (1 - k); }, () => { b.visible = false; b.state = 'gone'; b.shell.material.opacity = 0.3; b.scale.setScalar(1); });
+        burst(26, col, 1.1); ST.busy = false; if (done) done(b.track.id);
+      });
+  });
+};
+// Lied läuft (col = Farbe) oder nicht (null): Wasserstrahl färben
+M3D.playing = col => {
+  ST.playCol = col == null ? null : hx(col);
+  const c = ST.playCol == null ? 0xbdefff : ST.playCol; ST.fount.jetM.color.set(c); ST.fount.jetM.emissive.set(shade(c, -0.25));
+  if (ST.playCol == null) { ST.level = 0; }
+};
+// Figur stellt sich auf die Tanzfläche und tanzt (move = Tanz-id) oder hört auf (null)
+M3D.dance = (move, walkThere) => {
+  if (!move) { ST.dance = null; return; }
+  const go = () => { FIG.rotation.y = -1.25; ST.dance = move; };
+  if (walkThere && !ST.busy) { ST.busy = true; walk(DANCE[0], DANCE[1], () => { ST.busy = false; go(); }); } else go();
+};
+M3D.goHome = done => walk(HOME[0], HOME[1], () => { FIG.rotation.y = -0.9; if (done) done(); });
+// Schlag im Takt (strength 0…1) und Lautstärke (0…1)
+M3D.beat = s => { ST.kick = Math.max(ST.kick, 0.6 + (s || 0.4) * 0.4); ST.beatN++; const tl = ST.floor.tiles; tl.forEach((m, i) => { if ((i + ST.beatN) % 3 === 0) m.flash = 1; }); if (ST.playCol != null && ST.beatN % 2 === 0) burst(2, ST.playCol, 0.7); };
+M3D.level = l => { ST.level = ST.level * 0.85 + Math.min(1, l) * 0.15; };
+M3D.hit = (what, i) => {
+  if (what === 'trommel') ST.drum.hit = 1;
+  if (what === 'glocke') ST.bell.hit = 1;
+  if (what === 'xylo' && ST.xylo.bars[i]) ST.xylo.bars[i].hit = 1;
+};
+// Kopfzeile: was läuft gerade
+M3D.now = (txt, col, hasNext) => {
+  const on = !!txt; ST.hNow.visible = ST.hStop.visible = on; ST.hSkip.visible = on && !!hasNext;
+  if (on) ST.hNow.set({ text: txt, ink: col || '#4a3a5c' });
+};
+M3D.nowText = txt => { if (ST.hNow.visible) ST.hNow.set({ text: txt }); };
+// Nacht im Schlaflied-Modus (0 = Tag, 1 = Nacht)
+M3D.night = (k, dur) => {
+  const from = ST.night, to = Math.max(0, Math.min(1, k)); ST.night = to;
+  const c = x => { const a = [new T.Color(DAY[0]).lerp(new T.Color(NIGHT[0]), x), new T.Color(DAY[1]).lerp(new T.Color(NIGHT[1]), x)]; return a.map(q => '#' + q.getHexString()); };
+  tween(dur == null ? 2 : dur, e => {
+    const x = from + (to - from) * e, s = c(x); paintSky(s[0], s[1]);
+    ST.lt.hemi.intensity = 1.6 - x * 1.0; ST.lt.sun.intensity = 2.2 - x * 1.75; ST.lt.hemi.color.set(0xdff4ff).lerp(new T.Color(0x7d8cff), x); ST.lt.sun.color.set(0xfff2dd).lerp(new T.Color(0xaab8ff), x);
+    ST.sky.sun.material.opacity = 1 - x; ST.sky.halo.material.opacity = 1 - x;
+    ST.sky.moon.children[0].material.opacity = Math.max(0, x * 1.4 - 0.4); ST.sky.starM.opacity = Math.max(0, x * 1.6 - 0.6);
+  });
+};
+M3D.sleep = on => { ST.sleeping = !!on; ST.dance = null; if (on) { ST.say.visible = false; } };
+M3D.homeSpot = () => { FIGHOLD.position.set(HOME[0], 0, HOME[1]); if (FIG) FIG.rotation.y = -0.9; };
+// für Tests: Bildschirmpunkt eines Objekts
+M3D.screen = obj => { const p = new T.Vector3(); obj.getWorldPosition(p); return K.toScreen(p, ST.cam, ST.el); };
+})();
+</script>
+<script>/* Flauschi Musik · Steuerung (jaibai5.github.io/flauschi-musik/).
+   - Lieder hören im 3D-Musik-Garten: Blase holen, in den Brunnen werfen, Lied läuft, Figur tanzt (Tanz wechselt beim Antippen).
+   - Regenbogen-Blase = alle Lieder nacheinander. Trommel, Xylophon und Glocke zum Mitspielen.
+   - Schlaflied-Modus (Eltern): nach N Liedern wird es Nacht, Flauschi schläft (30 Minuten oder bis die Eltern aufwecken).
+   - Figur und Kleidung aus dem Flauschi-Konto (nur lesen). Diese App verdient und bucht nie etwas.
+   Einstellungen im eigenen Speicher flauschi_musik_v1 (logic.js). */
+(function () {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const FK = window.FlauschiKonto, MN = window.FlauschiMenue, L = window.ML, META = window.MMETA || {};
+const APP = 'musik', ME = MN.app(APP) || { color: '#9bd43a', dark: '#4f8a12', sky: ['#c3ec84', '#f4fde6'] };
+if (MN.guard(APP)) return; // ohne Figur erst ins Menü
+const TRACKS = (META.tracks || []).map(t => Object.assign({ sub: L.mmss(t.sec) }, t));
+const track = id => TRACKS.find(t => t.id === id) || null;
+const store = (() => { try { return localStorage; } catch (e) { return null; } })();
+let S = L.read(store);
+const saveS = () => L.write(store, S);
+const konto = () => (FK ? FK.read() : { char: 'alpaka', wear: {}, name: '' });
+
+/* ---------- Töne der Instrumente (selbst erzeugt) ---------- */
+let AC = null;
+const audio = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') AC.resume(); return AC; };
+const vol = () => L.VOL[S.vol] || 0.7;
+function tone(f, d, type, f2, v, at) {
+  const a = audio(); if (!a) return; const t = a.currentTime + (at || 0), o = a.createOscillator(), g = a.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (v || 0.12) * vol()), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+}
+function noise(d, v, freq) {
+  const a = audio(); if (!a) return; const n = Math.floor(a.sampleRate * d), b = a.createBuffer(1, n, a.sampleRate), x = b.getChannelData(0);
+  for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.value = freq || 900; g.gain.value = (v || 0.2) * vol();
+  s.connect(f); f.connect(g); g.connect(a.destination); s.start();
+}
+const XYF = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51]; // Fünfton-Leiter (C-Dur ohne F und H), klingt immer schön
+const SND = {
+  tap: () => tone(660, 0.09, 'triangle', 880, 0.1),
+  pick: () => { tone(700, 0.12, 'sine', 1100, 0.12); tone(1100, 0.12, 'sine', 1500, 0.06, 0.06); },
+  plop: () => { tone(300, 0.15, 'sine', 900, 0.16); noise(0.12, 0.12, 2500); },
+  splash: () => { noise(0.5, 0.25, 1800); [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.25, 'triangle', 0, 0.08, 0.05 + i * 0.07)); },
+  no: () => tone(300, 0.2, 'sine', 220, 0.1),
+  drum: () => { tone(160, 0.35, 'sine', 48, 0.5); noise(0.12, 0.18, 700); },
+  xylo: i => { const f = XYF[i] || 523.25; tone(f, 0.7, 'triangle', 0, 0.22); tone(f * 4, 0.15, 'sine', 0, 0.04); },
+  bell: () => [[1, 0.2, 2.6], [2.0, 0.08, 1.8], [2.76, 0.06, 1.4], [5.4, 0.03, 0.8]].forEach(([k, v, d]) => tone(740 * k, d, 'sine', 0, v)),
+  yawn: () => { tone(420, 0.9, 'sine', 210, 0.12); tone(300, 0.7, 'sine', 180, 0.06, 0.4); }
+};
+
+/* ---------- Lied abspielen ---------- */
+const AU = { el: new Audio(), graph: null, an: null, data: null, fade: 1, fadeTo: 1, fadeV: 0, fadeEnd: null, id: null };
+AU.el.preload = 'auto';
+function graph() { // Analyser für Takt und Lautstärke; geht das nicht, tanzt die Figur im festen Takt
+  if (AU.graph !== null) return; const a = audio(); if (!a) { AU.graph = false; return; }
+  try { const src = a.createMediaElementSource(AU.el), an = a.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.5; src.connect(an); an.connect(a.destination); AU.an = an; AU.data = new Uint8Array(an.frequencyBinCount); AU.graph = true; }
+  catch (e) { AU.graph = false; }
+}
+function applyVol() { const t = track(AU.id), left = (AU.el.duration || 0) - (AU.el.currentTime || 0); AU.el.volume = Math.max(0, Math.min(1, vol() * (t ? t.gain : 1) * AU.fade * L.sleepFade(S, isFinite(left) ? left : 99))); }
+function fade(to, sec, end) { AU.fadeTo = to; AU.fadeV = (to - AU.fade) / Math.max(0.05, sec); AU.fadeEnd = end || null; }
+function playFile(id) {
+  const t = track(id); if (!t) return; graph(); AU.id = id;
+  AU.el.src = 'musik/' + t.url; AU.el.currentTime = 0; AU.fade = 0; fade(1, 0.6); applyVol();
+  const p = AU.el.play(); if (p && p.catch) p.catch(() => {});
+  startLoop();
+}
+function stopFile(sec) { fade(0, sec == null ? 0.6 : sec, () => { try { AU.el.pause(); } catch (e) {} AU.id = null; }); }
+AU.el.addEventListener('ended', () => songEnded());
+AU.el.addEventListener('error', () => { if (AU.id) { M3D.say('Das Lied klappt gerade nicht. Probier ein anderes!', 'idle'); stopMusic(true); } });
+
+// Takt: tiefe Töne aus dem Analyser; ohne Analyser oder bei Stille fester Takt (2 Schläge pro Sekunde)
+const BEAT = L.beat(); let LOOP = 0, lastT = 0, fakeT = 0, silentT = 0, secShown = -1;
+function startLoop() { if (LOOP) return; lastT = performance.now(); LOOP = requestAnimationFrame(loop); }
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  if (AU.fade !== AU.fadeTo) { AU.fade += AU.fadeV * dt; if ((AU.fadeV > 0 && AU.fade >= AU.fadeTo) || (AU.fadeV < 0 && AU.fade <= AU.fadeTo)) { AU.fade = AU.fadeTo; const e = AU.fadeEnd; AU.fadeEnd = null; if (e) e(); } }
+  applyVol();
+  const playing = AU.id && !AU.el.paused;
+  if (playing) {
+    let e = 0, lv = 0, real = false;
+    if (AU.an) { // Byte-Werte sind Dezibel (min…max): zurück in lineare Lautstärke, sonst sind sie fast immer voll und der Takt geht unter
+      AU.an.getByteFrequencyData(AU.data); const d = AU.data, lo = AU.an.minDecibels, span = (AU.an.maxDecibels - lo) / 255, lin = i => Math.pow(10, (lo + d[i] * span) / 20);
+      e = (lin(1) + lin(2) + lin(3) + lin(4)) / 4 / 0.03; let s = 0, raw = 0; for (let i = 0; i < 96; i++) { s += lin(i); raw += d[i]; } lv = s / 96 / 0.012; real = raw > 96 * 3;
+    }
+    silentT = real ? 0 : silentT + dt;
+    const k = Math.max(0.15, AU.el.volume); // Lautstärke herausrechnen, damit leise Einstellung genauso tanzt
+    if (real) { if (BEAT.push(e / k, now / 1000)) M3D.beat(Math.min(1, e / k)); M3D.level(Math.min(1, lv / k)); }
+    else if (silentT > 1.5 || !AU.an) { fakeT += dt; if (fakeT >= 0.5) { fakeT = 0; M3D.beat(0.5); } M3D.level(0.4); }
+    const sec = Math.floor(AU.el.currentTime || 0), t = track(AU.id);
+    if (sec !== secShown && t) { secShown = sec; M3D.nowText(`♪ ${t.title}  ${L.mmss(sec)} / ${L.mmss(AU.el.duration || t.sec)}`); }
+  }
+  if (playing || AU.fade !== AU.fadeTo) LOOP = requestAnimationFrame(loop); else LOOP = 0;
+}
+
+/* ---------- Ablauf ---------- */
+let Q = null, FOUNTAIN_ID = null, DANCE = L.DANCES[0].id, tipN = 0, wasSleep = false;
+const playingNow = () => !!(Q && AU.id);
+function playCurrent(first) {
+  const id = L.current(Q), t = track(id); if (!t) return stopMusic();
+  playFile(id); BEAT.reset(); secShown = -1;
+  M3D.playing(t.color); M3D.now(`♪ ${t.title}`, t.color, L.hasNext(Q));
+  if (!first) { M3D.burst(18, parseInt(t.color.slice(1), 16), 1); SND.splash(); }
+}
+function startQueue(id) {
+  if (FOUNTAIN_ID && FOUNTAIN_ID !== id) M3D.floatHome(FOUNTAIN_ID);
+  FOUNTAIN_ID = id; Q = L.queue(TRACKS, id === 'alle' ? 'all' : 'one', id);
+  SND.splash(); playCurrent(true);
+  const t = track(L.current(Q));
+  M3D.say(id === 'alle' ? 'Alle Lieder! Los geht’s!' : `Juhu, ${t ? t.title : 'Musik'}!`, 'cheer');
+  setTimeout(() => { if (playingNow()) { M3D.dance(DANCE, true); } }, 900);
+}
+function stopMusic(quiet) {
+  if (!Q && !AU.id) return; Q = null; stopFile(0.5);
+  M3D.playing(null); M3D.now(null); M3D.dance(null);
+  if (FOUNTAIN_ID) { M3D.floatHome(FOUNTAIN_ID); FOUNTAIN_ID = null; }
+  if (!quiet) M3D.say('Das war schön! Noch ein Lied?', 'wave');
+}
+function songEnded() {
+  if (!Q) return;
+  const asleep = L.songDone(S); saveS();
+  if (S.sleep) M3D.night(asleep ? 1 : L.dusk(S), 3);
+  if (asleep) return goToSleep();
+  if (L.next(Q)) return playCurrent(false);
+  stopMusic();
+}
+function goToSleep() {
+  stopMusic(true); M3D.allHome(); M3D.night(1, 3); SND.yawn(); wasSleep = true;
+  M3D.goHome(() => { M3D.say('Gääähn … Gute Nacht!', 'idle'); setTimeout(() => { M3D.say(''); M3D.sleep(true); }, 2600); });
+}
+function wakeUp(say) {
+  M3D.sleep(false); M3D.night(0, 2.5); wasSleep = false;
+  if (say) M3D.say('Guten Morgen! Ausgeschlafen!', 'cheer');
+}
+// Sperre abgelaufen? (Schlaflied-Modus)
+setInterval(() => { if (wasSleep && !L.locked(S)) wakeUp(true); }, 20000);
+
+/* ---------- Tippen in der 3D-Welt ---------- */
+const TIPS = ['Tipp eine Notenblase an, dann hole ich sie!', 'Die Regenbogen-Blase spielt alle Lieder.', 'Probier mal die Trommel!', 'Das Xylophon hat acht Töne.', 'Ich liebe Musik!'];
+const NAMES = { trommel: 'Bumm! Die Trommel!', glocke: 'Ding-dong! Die Glocke!', xylo: 'Das Xylophon!' };
+const said = {};
+function act(a, d) {
+  if ($('#modal').classList.contains('on')) return;
+  const sleeping = M3D.st.sleeping;
+  if (a === 'menu') return toMenu();
+  if (a === 'eltern') { SND.tap(); return eltern(); }
+  if (a === 'trommel' || a === 'glocke' || a === 'xylo') {
+    if (a === 'trommel') SND.drum(); else if (a === 'glocke') SND.bell(); else SND.xylo(d.i);
+    M3D.hit(a, d.i);
+    if (!said[a] && !playingNow() && !sleeping && !M3D.st.busy) { said[a] = 1; M3D.say(NAMES[a], 'cheer'); }
+    return;
+  }
+  if (a === 'stop') { SND.tap(); return stopMusic(); }
+  if (a === 'skip') { SND.tap(); if (Q && L.next(Q)) return playCurrent(false); return stopMusic(); }
+  if (sleeping) { SND.no(); toast('Psst … Schlafenszeit! Die Eltern können im Eltern-Bereich (Zahnrad) aufwecken.'); return; }
+  if (a === 'figure') {
+    SND.pick();
+    if (playingNow() && M3D.st.dance) { const n = L.nextDance(DANCE); DANCE = n.id; M3D.dance(DANCE); return M3D.say(n.n + '!'); }
+    if (M3D.st.carry) return M3D.say('Wirf die Blase in den Brunnen!', 'wave');
+    return M3D.say(TIPS[tipN++ % TIPS.length], 'cheer');
+  }
+  if (M3D.st.busy) return;
+  if (a === 'blase') {
+    const b = M3D.st.bub[d.id]; if (!b) return;
+    if (b.state === 'gone' || b.state === 'throw') { SND.tap(); return M3D.say('Das läuft gerade! Hörst du es?', 'cheer'); }
+    if (b.state === 'carry') { SND.tap(); return M3D.say('Jetzt ab in den Brunnen damit!', 'wave'); }
+    if (b.state !== 'home') return;
+    SND.pick(); M3D.say(''); M3D.dance(null);
+    const t = d.id === 'alle' ? { title: 'Alle Lieder' } : track(d.id);
+    return M3D.pick(d.id, () => { SND.tap(); M3D.say(`${t.title}! Tipp auf den Brunnen.`, 'cheer'); });
+  }
+  if (a === 'brunnen') {
+    if (M3D.st.carry) { SND.tap(); M3D.say(''); return M3D.throwIn(id => { SND.plop(); startQueue(id); }); }
+    if (playingNow()) { SND.tap(); return stopMusic(); }
+    SND.no(); return M3D.say('Hol zuerst eine Notenblase!', 'wave');
+  }
+}
+
+/* ---------- Menü, Hinweis ---------- */
+function toMenu() {
+  SND.tap(); stopFile(0.4);
+  const h = MN.HOME || { sky: ['#7fd0ff', '#e3f6ff'] }, f = $('#fade'); f.style.background = `linear-gradient(${h.sky[0]}, ${h.sky[1]})`; f.classList.add('on');
+  setTimeout(() => { location.href = MN.homeURL(APP); }, 420);
+}
+let TT = 0;
+function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(TT); TT = setTimeout(() => e.classList.remove('on'), ms || 3200); }
+
+/* ---------- Eltern ---------- */
+function modal(html) { $('#mCard').innerHTML = html; $('#modal').classList.add('on'); }
+function closeModal() { $('#modal').classList.remove('on'); }
+const btn = (act, v, txt, on) => `<button class="btn ${on ? 'green' : 'alt'}" data-act="${act}" data-v="${v}">${esc(txt)}</button>`;
+function eltern() {
+  S = L.read(store);
+  const lock = L.locked(S), until = lock ? new Date(S.lock).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  const rows = TRACKS.map(t => `<tr><td><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.title)}</td><td>${L.mmss(t.sec)}</td></tr>`).join('');
+  modal(`<h2>Für Eltern</h2>
+    <h3>Lautstärke</h3><p>${[['leise', 'Leise'], ['mittel', 'Mittel'], ['laut', 'Laut']].map(([v, t]) => btn('m-vol', v, t, S.vol === v)).join(' ')}</p>
+    <h3>Schlaflied-Modus</h3>
+    <p>${L.SLEEP.map(n => btn('m-sleep', n, n ? `nach ${n} ${n === 1 ? 'Lied' : 'Liedern'}` : 'Aus', S.sleep === n)).join(' ')}</p>
+    <p class="muted">Mit jedem Lied wird der Himmel dunkler, das letzte Lied blendet sanft aus. Danach schläft die Figur ${L.LOCK_MIN} Minuten lang, die Blasen spielen dann nicht. ${S.sleep && !lock ? `Noch ${S.sleep - S.played} ${S.sleep - S.played === 1 ? 'Lied' : 'Lieder'} bis zur Nacht.` : ''}</p>
+    ${lock ? `<p><b>Die Figur schläft bis ${esc(until)} Uhr.</b> ${btn('m-wake', 1, 'Jetzt aufwecken', true)}</p>` : ''}
+    <h3>Lieder</h3><table>${rows}</table>
+    <p class="muted">Neue Lieder: MP3 in den Ordner Input/Musik legen, dann baut der Agent sie ein (tools/lieder.py). Diese App verdient keine Sterne oder Tickets und bucht nichts im Flauschi-Konto. Keine Daten nach außen.</p>
+    <h3>Über die App</h3>
+    <p>${(META.credits || []).map(c => esc(c[0]) + ': <b>' + esc(c[1]) + '</b>').join('<br>')}</p>
+    <p class="muted">Version ${esc(META.version || '?')} (${esc(META.built || '')}). ${esc(META.note || '')}</p>
+    <div class="row"><button class="btn green" data-act="m-close">Fertig</button></div>`);
+}
+$('#modal').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) { if (e.target.id === 'modal') closeModal(); return; }
+  const a = b.dataset.act, v = b.dataset.v;
+  if (a === 'm-close') return closeModal();
+  if (a === 'm-vol') { S.vol = v; saveS(); applyVol(); SND.xylo(4); return eltern(); }
+  if (a === 'm-sleep') { S.sleep = +v; S.played = 0; saveS(); if (!L.locked(S) && M3D.st.scene) M3D.night(0, 1); return eltern(); }
+  if (a === 'm-wake') { L.wake(S); saveS(); closeModal(); return wakeUp(true); }
+});
+
+/* ---------- Start ---------- */
+function fallback(why) {
+  const el = $('#fallback'); el.classList.add('on'); $('#boot').classList.add('off');
+  el.innerHTML = `<h1>Flauschi Musik</h1><p>3D-Grafik geht in diesem Browser gerade nicht${why ? ' (' + esc(why) + ')' : ''}. Hier kannst du die Lieder trotzdem hören:</p>
+    <div class="list">${TRACKS.map(t => `<button class="btn" style="--c:${esc(t.color)}" data-play="${esc(t.id)}">♪ ${esc(t.title)}</button>`).join('')}<button class="btn alt" data-play="">⏹ Stopp</button></div>
+    <p><a class="btn alt" href="${esc(MN.homeURL(APP))}">◀ Menü</a></p>`;
+  el.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (!b) return; if (b.dataset.play) { AU.graph = false; playFile(b.dataset.play); } else stopFile(0.3); });
+}
+window.addEventListener('pageshow', e => { if (e.persisted) { $('#fade').classList.remove('on'); } });
+K3D.ready.then(ok => {
+  if (!ok) return fallback(K3D.err);
+  const k = konto();
+  M3D.init($('#stage'), act, { tracks: TRACKS, color: ME.color, all: { title: 'Alle Lieder', sub: `${TRACKS.length} Lieder` } });
+  M3D.figure(k.char || 'alpaka', k.wear, false);
+  if (L.locked(S)) { wasSleep = true; M3D.night(1, 0); M3D.sleep(true); }
+  else {
+    // Kopfhörer aufsetzen
+    setTimeout(() => { M3D.figure(k.char || 'alpaka', k.wear, true); SND.pick(); M3D.say(L.hello(k.name), 'cheer'); }, 900);
+    setTimeout(() => { if (!M3D.st.carry && !playingNow() && !M3D.st.busy) M3D.say('Tipp eine Notenblase an!', 'wave'); }, 5200);
+  }
+  setTimeout(() => $('#boot').classList.add('off'), 150);
+});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // nach dem Start alle Lieder im Hintergrund in den Speicher holen (offline hören)
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => setTimeout(() => { if (r.active) r.active.postMessage('prefetch'); }, 6000)).catch(() => {});
+}
+window.MUSIK = { act, state: () => ({ q: Q && { mode: Q.mode, list: Q.list.slice(), i: Q.i }, id: AU.id, paused: AU.el.paused, vol: AU.el.volume, graph: AU.graph, fount: FOUNTAIN_ID, dance: DANCE, s: L.read(store) }), audio: AU, songEnded, eltern }; // für Tests
+})();
+</script>
+</body>
+</html>
