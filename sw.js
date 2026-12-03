@@ -7,7 +7,7 @@
      der Nachricht 'prefetch' darum, alle Lieder im Hintergrund zu holen, damit sie offline da sind.
    Einstellungen liegen in localStorage und werden hier nie angefasst. */
 'use strict';
-const SW = {"version":"0.1.0","cache":"fmu-0.1.0-a44de6662e","core":["./","index.html","manifest.webmanifest","icons/icon.svg","icons/icon-192.png","icons/icon-512.png","assets/welt.bin","vendor/three-0.187.0/three.module.js","vendor/three-0.187.0/three.core.js"],"music":["musik/doni-doni-275d1752.mp3","musik/flauschi-4a5b42f7.mp3","musik/livas-fluffi-5521d2e6.mp3","musik/pingi-planschi-pinguin-06cc83b1.mp3","musik/wassalpaki-b2f4e587.mp3"],"mcache":"fmu-lieder-v1"};
+const SW = {"version":"0.2.0","cache":"fmu-0.2.0-c82756bd50","core":["./","index.html","manifest.webmanifest","icons/icon.svg","icons/icon-192.png","icons/icon-512.png","assets/welt.bin","vendor/three-0.187.0/three.module.js","vendor/three-0.187.0/three.core.js"],"music":["musik/doni-doni-275d1752.mp3","musik/flauschi-4a5b42f7.mp3","musik/livas-fluffi-5521d2e6.mp3","musik/pingi-planschi-pinguin-06cc83b1.mp3","musik/wassalpaki-b2f4e587.mp3"],"mcache":"fmu-lieder-v1"};
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SW.cache).then(c => c.addAll(SW.core)).then(() => self.skipWaiting()));

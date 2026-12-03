@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#9bd43a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Musik">
 <title>Flauschi Musik</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
@@ -13,7 +17,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #e4f7c8; font-family: system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; color: #4a3a5c;
   user-select: none; -webkit-user-select: none; overscroll-behavior: none; touch-action: manipulation; }
-#app { position: fixed; inset: 0; }
+#app { position: fixed; inset: 0; /* Notch und Home-Leiste (iPhone/iPad), sonst 0 */ top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px); bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px); }
 #stage { position: absolute; inset: 0; background: linear-gradient(#c3ec84, #f4fde6); }
 #stage canvas { display: block; }
 
@@ -76,7 +80,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e4f7c8; fon
   <div id="modal"><div class="card" id="mCard"></div></div>
   <div id="toast"></div>
 </div>
-<script>window.MMETA = {"version":"0.1.0","built":"03.12.2026 20:31","tracks":[{"id":"doni-doni","title":"Doni Doni","color":"#ff6b8a","deco":"stern","sec":182.2,"gain":0.827,"url":"doni-doni-275d1752.mp3"},{"id":"flauschi","title":"Flauschi","color":"#ffb02e","deco":"regenbogen","sec":212.4,"gain":0.876,"url":"flauschi-4a5b42f7.mp3"},{"id":"livas-fluffi","title":"Livas Fluffi","color":"#4fc3f7","deco":"wolle","sec":200.8,"gain":0.836,"url":"livas-fluffi-5521d2e6.mp3"},{"id":"pingi-planschi-pinguin","title":"Pingi, Planschi Pinguin","color":"#b07cff","deco":"pinguin","sec":103.6,"gain":1,"url":"pingi-planschi-pinguin-06cc83b1.mp3"},{"id":"wassalpaki","title":"Wassalpaki","color":"#3a7bff","deco":"tropfen","sec":167.4,"gain":0.919,"url":"wassalpaki-b2f4e587.mp3"}],"credits":[["Idee, Konzept, Architektur, Projektleitung und Tests","M.G."],["Lieder","M.G."],["Programmiert von","KI Claude Opus 5.5 (Anthropic)"]],"note":"Musik-Garten der Flauschi-Apps: Lieder hören, tanzen und mitspielen. Lieder vom Projektleiter. Figuren selbst gestaltet; Bäume, Blumen und Steine in 3D aus den freien Kenney-Paketen (CC0, kenney.nl), 3D mit three.js (MIT). Keine Daten nach außen, keine Werbung, keine Käufe, hier wird nichts verdient."};</script>
+<script>window.MMETA = {"version":"0.2.0","built":"03.12.2026 21:50","tracks":[{"id":"doni-doni","title":"Doni Doni","color":"#ff6b8a","deco":"stern","sec":182.2,"gain":0.827,"url":"doni-doni-275d1752.mp3"},{"id":"flauschi","title":"Flauschi","color":"#ffb02e","deco":"regenbogen","sec":212.4,"gain":0.876,"url":"flauschi-4a5b42f7.mp3"},{"id":"livas-fluffi","title":"Livas Fluffi","color":"#4fc3f7","deco":"wolle","sec":200.8,"gain":0.836,"url":"livas-fluffi-5521d2e6.mp3"},{"id":"pingi-planschi-pinguin","title":"Pingi, Planschi Pinguin","color":"#b07cff","deco":"pinguin","sec":103.6,"gain":1,"url":"pingi-planschi-pinguin-06cc83b1.mp3"},{"id":"wassalpaki","title":"Wassalpaki","color":"#3a7bff","deco":"tropfen","sec":167.4,"gain":0.919,"url":"wassalpaki-b2f4e587.mp3"}],"credits":[["Idee, Konzept, Architektur, Projektleitung und Tests","M.G."],["Lieder","M.G."],["Programmiert von","KI Claude Opus 5.5 (Anthropic)"]],"note":"Musik-Garten der Flauschi-Apps: Lieder hören, tanzen und mitspielen. Lieder vom Projektleiter. Figuren selbst gestaltet; Bäume, Blumen und Steine in 3D aus den freien Kenney-Paketen (CC0, kenney.nl), 3D mit three.js (MIT). Keine Daten nach außen, keine Werbung, keine Käufe, hier wird nichts verdient."};</script>
 <script>/* Flauschi-Konto v1 – gemeinsames Punktekonto aller Flauschi-Lernapps (Klarinette, Englisch, Mathe, …).
    Vertrag: docs/FLAUSCHI_KONTO.md. Diese Datei wird in jede Lern-App unverändert kopiert (Prüfsumme vergleichen).
    Funktioniert nur, wenn alle Apps unter derselben Herkunft laufen: https://jaibai5.github.io/<app>/
@@ -143,16 +147,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e4f7c8; fon
   root.FlauschiKonto = { KEY: KEY, V: V, read: read, earn: earn, spend: spend, setProfile: setProfile, week: week, onChange: onChange, persist: persist, today: today };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
-<script>/* Flauschi-Menü v2 – Verbindung zwischen dem Gesamtmenü (Start, jaibai5.github.io/flauschi/) und allen Flauschi-Apps.
+<script>/* Flauschi-Menü v3 – Verbindung zwischen dem Gesamtmenü (Start, jaibai5.github.io/flauschi/) und allen Flauschi-Apps.
    Vertrag: docs/FLAUSCHI_MENUE.md. Quelle: Start/shared/menue.js. Jede App kopiert die Datei unverändert (Prüfsumme vergleichen).
    Keine Daten, kein Netz: nur Adressen, Fachfarben und kleine Helfer. Figur und Name liegen im Flauschi-Konto (konto.js).
    - FlauschiMenue.APPS        Fächer und Spiele mit Adresse, Fachfarbe und Himmel (Reihenfolge = Reihenfolge im Menü)
    - FlauschiMenue.guard(id)   beim Start einer App aufrufen: fehlt Figur oder Name, geht es ins Menü zur Figurenwahl (true = Weiterleitung läuft)
    - FlauschiMenue.home(id)    zurück ins Menü (z. B. Knopf „Menü“), id = eigener App-Name
-   - FlauschiMenue.pickURL(id) Adresse „Figur und Name ändern“ im Menü, danach zurück in die App */
+   - FlauschiMenue.pickURL(id) Adresse „Figur und Name ändern“ im Menü, danach zurück in die App
+   - v3: Dreh-Hinweis „Bitte quer halten“ auf Touch-Geräten im Hochformat (kommt von selbst; Farbe der App über guard(id) oder dreh(id)).
+     FlauschiMenue.hoch() = gerade Hochformat mit Hinweis; Ereignis 'flauschi-dreh' auf window (detail.hoch), z. B. um ein Spiel anzuhalten. */
 (function (root) {
   'use strict';
-  var V = 2, MENU = '../flauschi/';
+  var V = 3, MENU = '../flauschi/';
   // id = App-Name im Konto (earn), url relativ (alle Seiten liegen unter jaibai5.github.io/)
   // color = Fachfarbe (Knöpfe, Kopfzeile), dark = Schrift auf hellem Grund, sky = Himmel oben/unten in dieser Farbe
   var APPS = [
@@ -179,9 +185,45 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e4f7c8; fon
   function needsProfile(k) { k = k || konto(); return !!(k && (!k.char || !String(k.name || '').trim())); }
   function go(url, replace) { var l = loc(); if (replace && l.replace) l.replace(url); else l.href = url; }
   function home(fromId) { go(homeURL(fromId)); }
-  function guard(id) { if (!web() || !needsProfile()) return false; go(pickURL(id), true); return true; }
+  function guard(id) { dreh(id); if (!web() || !needsProfile()) return false; go(pickURL(id), true); return true; }
 
-  root.FlauschiMenue = { V: V, MENU: MENU, APPS: APPS, HOME: HOME, app: app, web: web, from: from, homeURL: homeURL, pickURL: pickURL, appURL: appURL, needsProfile: needsProfile, home: home, guard: guard };
+  // v3: Dreh-Hinweis. Nur Geräte, die man mit dem Finger bedient (Tablet, Handy), im Hochformat; nie am Computer mit Maus und nie beim Drucken.
+  // Ein Gerät (3D aus CSS) dreht sich quer; der Hinweis liegt über allem und fängt alle Tipper ab.
+  var DQ = '(orientation: portrait) and (pointer: coarse)'; // nur Hauptzeiger Finger: Laptops mit Touchscreen und Maus zeigen nichts
+  var DCSS = '#flauschi-dreh{display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;flex-direction:column;align-items:center;justify-content:center;gap:3vh;padding:24px;text-align:center;font-family:system-ui,"Segoe UI",Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}' +
+    '@media ' + DQ + '{#flauschi-dreh{display:flex}}@media print{#flauschi-dreh{display:none!important}}' +
+    '#flauschi-dreh .fd-st{perspective:600px}' +
+    '#flauschi-dreh .fd-ph{position:relative;width:26vw;height:44vw;max-width:150px;max-height:250px;border-radius:5vw;background:linear-gradient(145deg,#fff,#d9d4e6);box-shadow:inset -6px -8px 0 rgba(0,0,0,.12),inset 4px 5px 0 rgba(255,255,255,.9),0 18px 30px rgba(40,25,70,.35);animation:fd-turn 2.6s ease-in-out infinite;transform-style:preserve-3d}' +
+    '#flauschi-dreh .fd-sc{position:absolute;left:12%;right:12%;top:9%;bottom:14%;border-radius:2.5vw;box-shadow:inset 0 3px 8px rgba(0,0,0,.35)}' +
+    '#flauschi-dreh .fd-bt{position:absolute;left:50%;bottom:4%;width:12%;height:6%;margin-left:-6%;border-radius:50%;background:#bdb5cf;box-shadow:inset 0 2px 2px rgba(0,0,0,.25)}' +
+    '#flauschi-dreh b{font-size:7vw;font-weight:900;text-shadow:0 3px 0 rgba(255,255,255,.7)}#flauschi-dreh span{font-size:4.6vw;font-weight:700;opacity:.85}' +
+    '@keyframes fd-turn{0%,22%{transform:rotateX(14deg) rotateY(-18deg) rotateZ(0)}55%,88%{transform:rotateX(14deg) rotateY(-18deg) rotateZ(-90deg)}100%{transform:rotateX(14deg) rotateY(-18deg) rotateZ(0)}}' +
+    '@media (prefers-reduced-motion:reduce){#flauschi-dreh .fd-ph{animation:none;transform:rotateX(14deg) rotateY(-18deg) rotateZ(-90deg)}}';
+  var D = { mq: null, el: null, col: HOME };
+  function hoch() { return !!(D.mq && D.mq.matches); }
+  function paint() {
+    var e = D.el, c = D.col; if (!e) return;
+    e.style.background = 'linear-gradient(' + c.sky[0] + ',' + c.sky[1] + ')'; e.style.color = c.dark;
+    var sc = e.querySelector('.fd-sc'); if (sc) sc.style.background = 'linear-gradient(160deg,' + c.color + ',' + c.dark + ')';
+  }
+  function dreh(id) { var a = app(id); if (a) D.col = a; paint(); }
+  function drehInit() {
+    var d = root.document; if (!d || !d.createElement || !root.matchMedia || D.mq) return;
+    try { D.mq = root.matchMedia(DQ); } catch (e) { return; }
+    var put = function () {
+      if (D.el || !d.body) return;
+      var st = d.createElement('style'); st.textContent = DCSS; (d.head || d.body).appendChild(st);
+      var el = d.createElement('div'); el.id = 'flauschi-dreh'; el.setAttribute('role', 'alert');
+      el.innerHTML = '<div class="fd-st"><div class="fd-ph"><div class="fd-sc"></div><div class="fd-bt"></div></div></div><b>Bitte quer halten</b><span>Dreh das Gerät zur Seite, dann geht es weiter.</span>';
+      d.body.appendChild(el); D.el = el; paint();
+    };
+    if (d.body) put(); else d.addEventListener('DOMContentLoaded', put);
+    var tell = function () { try { root.dispatchEvent(new root.CustomEvent('flauschi-dreh', { detail: { hoch: hoch() } })); } catch (e) {} };
+    if (D.mq.addEventListener) D.mq.addEventListener('change', tell); else if (D.mq.addListener) D.mq.addListener(tell);
+  }
+  drehInit();
+
+  root.FlauschiMenue = { V: V, MENU: MENU, APPS: APPS, HOME: HOME, app: app, web: web, from: from, homeURL: homeURL, pickURL: pickURL, appURL: appURL, needsProfile: needsProfile, home: home, guard: guard, hoch: hoch, dreh: dreh };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>/* Flauschi Musik · Logik ohne Bildschirm (testbar mit Node: tests/test_logic.mjs).
@@ -1330,14 +1372,15 @@ const SND = {
 };
 
 /* ---------- Lied abspielen ---------- */
-const AU = { el: new Audio(), graph: null, an: null, data: null, fade: 1, fadeTo: 1, fadeV: 0, fadeEnd: null, id: null };
+// g/wa: Apple (iPhone/iPad) erlaubt keine Lautstärke am Audio-Element; dann regelt ein GainNode hinter dem Analyser (wa wird beim ersten Lied erkannt)
+const AU = { el: new Audio(), graph: null, an: null, data: null, g: null, wa: null, v: 0, fade: 1, fadeTo: 1, fadeV: 0, fadeEnd: null, id: null };
 AU.el.preload = 'auto';
 function graph() { // Analyser für Takt und Lautstärke; geht das nicht, tanzt die Figur im festen Takt
   if (AU.graph !== null) return; const a = audio(); if (!a) { AU.graph = false; return; }
-  try { const src = a.createMediaElementSource(AU.el), an = a.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.5; src.connect(an); an.connect(a.destination); AU.an = an; AU.data = new Uint8Array(an.frequencyBinCount); AU.graph = true; }
+  try { const src = a.createMediaElementSource(AU.el), an = a.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.5; src.connect(an); if (AU.wa === null) { const x = new Audio(); x.volume = 0.5; AU.wa = Math.abs(x.volume - 0.5) > 0.01; } if (AU.wa) { const g = a.createGain(); an.connect(g); g.connect(a.destination); AU.g = g; } else an.connect(a.destination); AU.an = an; AU.data = new Uint8Array(an.frequencyBinCount); AU.graph = true; }
   catch (e) { AU.graph = false; }
 }
-function applyVol() { const t = track(AU.id), left = (AU.el.duration || 0) - (AU.el.currentTime || 0); AU.el.volume = Math.max(0, Math.min(1, vol() * (t ? t.gain : 1) * AU.fade * L.sleepFade(S, isFinite(left) ? left : 99))); }
+function applyVol() { const t = track(AU.id), left = (AU.el.duration || 0) - (AU.el.currentTime || 0); AU.v = Math.max(0, Math.min(1, vol() * (t ? t.gain : 1) * AU.fade * L.sleepFade(S, isFinite(left) ? left : 99))); if (AU.g) AU.g.gain.value = AU.v; else AU.el.volume = AU.v; }
 function fade(to, sec, end) { AU.fadeTo = to; AU.fadeV = (to - AU.fade) / Math.max(0.05, sec); AU.fadeEnd = end || null; }
 function playFile(id) {
   const t = track(id); if (!t) return; graph(); AU.id = id;
@@ -1364,7 +1407,7 @@ function loop(now) {
       e = (lin(1) + lin(2) + lin(3) + lin(4)) / 4 / 0.03; let s = 0, raw = 0; for (let i = 0; i < 96; i++) { s += lin(i); raw += d[i]; } lv = s / 96 / 0.012; real = raw > 96 * 3;
     }
     silentT = real ? 0 : silentT + dt;
-    const k = Math.max(0.15, AU.el.volume); // Lautstärke herausrechnen, damit leise Einstellung genauso tanzt
+    const k = AU.g ? 1 : Math.max(0.15, AU.el.volume); // Lautstärke herausrechnen, damit leise Einstellung genauso tanzt
     if (real) { if (BEAT.push(e / k, now / 1000)) M3D.beat(Math.min(1, e / k)); M3D.level(Math.min(1, lv / k)); }
     else if (silentT > 1.5 || !AU.an) { fakeT += dt; if (fakeT >= 0.5) { fakeT = 0; M3D.beat(0.5); } M3D.level(0.4); }
     const sec = Math.floor(AU.el.currentTime || 0), t = track(AU.id);
@@ -1521,7 +1564,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // nach dem Start alle Lieder im Hintergrund in den Speicher holen (offline hören)
   navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => setTimeout(() => { if (r.active) r.active.postMessage('prefetch'); }, 6000)).catch(() => {});
 }
-window.MUSIK = { act, state: () => ({ q: Q && { mode: Q.mode, list: Q.list.slice(), i: Q.i }, id: AU.id, paused: AU.el.paused, vol: AU.el.volume, graph: AU.graph, fount: FOUNTAIN_ID, dance: DANCE, s: L.read(store) }), audio: AU, songEnded, eltern }; // für Tests
+window.MUSIK = { act, state: () => ({ q: Q && { mode: Q.mode, list: Q.list.slice(), i: Q.i }, id: AU.id, paused: AU.el.paused, vol: AU.g ? AU.v : AU.el.volume, webaudio: !!AU.g, graph: AU.graph, fount: FOUNTAIN_ID, dance: DANCE, s: L.read(store) }), audio: AU, songEnded, eltern }; // für Tests
 })();
 </script>
 </body>
